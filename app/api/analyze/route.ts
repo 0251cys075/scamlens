@@ -276,13 +276,17 @@ export const POST = async (request: Request) => {
     // ── Client-OCR + Groq text fallback ──────────────────────────────────────
     if (!response) {
       const ocrText = String(data.get("ocrText") || "").trim();
+      const meaningfulOcrText = ocrText
+        .replace(/---\s*Screenshot\s*\d+\s*---/g, "")
+        .trim();
 
-      if (!process.env.GROQ_API_KEY || ocrText.length === 0) {
-        console.warn(
-          `[analyze] Gemini unavailable and fallback cannot run (hasGroqKey=${Boolean(
-            process.env.GROQ_API_KEY,
-          )}, ocrChars=${ocrText.length}).`,
-        );
+      if (meaningfulOcrText.length < 8) {
+        console.warn(`[analyze] Gemini unavailable and OCR text too short (${meaningfulOcrText.length} chars), returning 422 not_a_message.`);
+        return NextResponse.json({ error: "not_a_message" }, { status: 422 });
+      }
+
+      if (!process.env.GROQ_API_KEY) {
+        console.warn("[analyze] Gemini unavailable and GROQ_API_KEY is not configured.");
         return NextResponse.json(
           { error: "AI service is temporarily busy. Please retry in a few seconds." },
           { status: 503 },
@@ -350,10 +354,10 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
             if (groqRawText) break;
           } else {
             const errText = await groqRes.text().catch(() => "");
-            console.warn(`[analyze] Groq model ${groqModel} failed: ${groqRes.status} ${errText}`);
+            console.error("[analyze] Groq error:", groqRes.status, errText);
           }
         } catch (groqErr: any) {
-          console.warn(`[analyze] Groq model ${groqModel} error: ${groqErr?.message ?? groqErr}`);
+          console.error("[analyze] Groq error:", groqErr?.message ?? groqErr);
         }
       }
 

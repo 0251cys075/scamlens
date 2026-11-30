@@ -11,18 +11,18 @@ const MAX_UPLOAD_BYTES = 3.5 * 1024 * 1024;
 const PREVIEW_MAX_DIMENSION = 420;
 const MAX_FILES = 6;
 const MAX_FILE_SIZE_BYTES = 250 * 1024 * 1024;
-const OCR_TIMEOUT_MS = 6_000;
+const OCR_TIMEOUT_MS = 10_000;
 const ANALYZE_TIMEOUT_MS = 90_000;
 
-async function extractBrowserOcrText(files: File[]): Promise<string> {
+async function extractBrowserOcrText(images: Blob[]): Promise<string> {
   const ocrPromise = (async () => {
     const sections: string[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const ocrResult = await Tesseract.recognize(files[i], "eng");
+    for (let i = 0; i < images.length; i++) {
+      const ocrResult = await Tesseract.recognize(images[i], "eng");
       const trimmed = ocrResult.data.text?.trim() ?? "";
       if (trimmed) {
         sections.push(
-          files.length > 1
+          images.length > 1
             ? `--- Screenshot ${i + 1} ---\n${trimmed}`
             : trimmed,
         );
@@ -240,10 +240,12 @@ export default function HomeView() {
     }, ANALYZE_TIMEOUT_MS);
 
     try {
-      const [prepared, combinedOcrText] = await Promise.all([
-        Promise.all(selectedFiles.map((file) => prepareImageForUpload(file))),
-        extractBrowserOcrText(selectedFiles),
-      ]);
+      const prepared = await Promise.all(
+        selectedFiles.map((file) => prepareImageForUpload(file)),
+      );
+      const combinedOcrText = await extractBrowserOcrText(
+        prepared.map((item) => item.uploadBlob),
+      );
       const formData = new FormData();
       prepared.forEach(({ uploadBlob }, index) => {
         const baseName = selectedFiles[index]?.name
