@@ -34,6 +34,7 @@ export interface RawAnalysisResponse {
     intent?: "pay" | "receive" | "unsure";
   };
   isStandaloneQr?: boolean;
+  isAudio?: boolean;
   domainForensics?: DomainForensicsEntry[];
   headline?: string;
   summary?: string;
@@ -546,7 +547,7 @@ export function scoreAnalysis(
               ? "Hang up immediately — police and courts never conduct 'digital arrests' over video calls."
               : "Do not send any money.";
 
-  const summary =
+  const baseSummary =
     typeof raw.summary === "string" && raw.summary.trim().length > 0
       ? raw.summary.trim()
       : standaloneQrCopy
@@ -556,6 +557,11 @@ export function scoreAnalysis(
           : tactics.length > 0
             ? `Detected ${tactics.length} ${tactics.length === 1 ? "warning sign" : "warning signs"} matching ${scamKind.replace(/_/g, " ")} patterns.`
             : "Some risk signals were detected in this message. Verify the sender independently before acting.";
+
+  const audioNote =
+    "Analyzed what was said in the audio — ScamLens checks spoken tactics, not whether a voice is AI-cloned.";
+  const isAudio = Boolean(raw.isAudio || raw.image_type === "audio_transcript");
+  const summary = isAudio ? `${baseSummary} ${audioNote}` : baseSummary;
 
   const verificationQuestion =
     (scamKind === "impersonation" || scamKind === "video_call_scam") &&
@@ -596,6 +602,7 @@ export function scoreAnalysis(
       ? { qr: { items: qrItems, intent: qrIntent }, isQrOnly }
       : {}),
     ...(domainForensics.length > 0 ? { domainForensics } : {}),
+    ...(isAudio ? { isAudio: true } : {}),
     tactics,
     checks: boundedChecks,
     nextStepPrediction:

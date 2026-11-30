@@ -109,6 +109,10 @@ export const POST = async (request: Request) => {
       };
     }
 
+    const rawAudio = data.get("audio");
+    const audioFile = rawAudio instanceof File && rawAudio.size > 0 ? rawAudio : null;
+    const isAudio = Boolean(audioFile);
+
     const uploadedFiles = data
       .getAll("images")
       .filter((f): f is File => f instanceof File && f.size > 0);
@@ -118,20 +122,39 @@ export const POST = async (request: Request) => {
         : data
             .getAll("image")
             .filter((f): f is File => f instanceof File && f.size > 0);
-    
-    // Validate: 1 to 8 images, total under 250 MB
-    if (files.length < 1 || files.length > 8) {
+
+    // Validate either audio file OR 1 to 8 images
+    if (!audioFile && (files.length < 1 || files.length > 8)) {
       return NextResponse.json(
-        { error: "Invalid count", message: "Must provide between 1 and 8 images" },
+        { error: "Invalid count", message: "Must provide between 1 and 8 images or an audio file" },
         { status: 422 }
       );
+    }
+
+    const MAX_AUDIO_BYTES = 4.5 * 1024 * 1024;
+    if (audioFile) {
+      if (audioFile.size > MAX_AUDIO_BYTES) {
+        return NextResponse.json(
+          { error: "File too large", message: "Audio file must be under 4.5 MB (max 60 seconds)." },
+          { status: 413 }
+        );
+      }
+      if (
+        !audioFile.type.startsWith("audio/") &&
+        !audioFile.name.match(/\.(mp3|wav|m4a|ogg|webm)$/i)
+      ) {
+        return NextResponse.json(
+          { error: "Invalid file type", message: "Only MP3, WAV, M4A, OGG, or WebM audio files are allowed." },
+          { status: 422 }
+        );
+      }
     }
 
     let totalSize = 0;
     for (const file of files) {
       totalSize += file.size;
     }
-    
+
     if (totalSize > 250 * 1024 * 1024) {
       return NextResponse.json(
         { error: "File too large", message: "Total size must be under 250 MB" },
@@ -139,7 +162,7 @@ export const POST = async (request: Request) => {
       );
     }
 
-    // Verify all files are valid image types
+    // Verify all image files are valid image types
     const validTypes = ["image/jpeg", "image/png", "image/webp"];
     for (const file of files) {
       if (!validTypes.includes(file.type) && !file.name.match(/\.(jpeg|png|webp)$/i)) {
@@ -150,9 +173,21 @@ export const POST = async (request: Request) => {
       }
     }
 
-    // Convert files to base64 inlineData parts and image_url payloads
+    // Convert files (images or audio) to base64 inlineData parts and image_url payloads
     const contents: any[] = [];
     const imageUrlParts: Array<{ type: "image_url"; image_url: { url: string } }> = [];
+
+    if (audioFile) {
+      const audioBuffer = await audioFile.arrayBuffer();
+      const audioBase64 = Buffer.from(audioBuffer).toString("base64");
+      const audioMime = audioFile.type || "audio/mpeg";
+      contents.push({
+        inlineData: {
+          data: audioBase64,
+          mimeType: audioMime,
+        },
+      });
+    }
 
     for (const file of files) {
       const arrayBuffer = await file.arrayBuffer();
@@ -350,7 +385,8 @@ export const POST = async (request: Request) => {
 
       return NextResponse.json({
         ...parsed,
-        ...(hasValidQr ? { is_message: true } : {}),
+        ...(hasValidQr || isAudio ? { is_message: true } : {}),
+        ...(isAudio ? { isAudio: true } : {}),
         ...(attachedOcrText ? { ocr_text: attachedOcrText } : {}),
         ...(hasValidQr
           ? {
@@ -364,7 +400,79 @@ export const POST = async (request: Request) => {
       });
     }
 
-    const ocrText = String(data.get("ocrText") || "").trim();
+    let ocrText = String(data.get("ocrText") || "").trim();
+
+    // If audio was uploaded, transcribe it via Groq Whisper (12s timeout), falling back to Gemini audio
+    if (audioFile) {
+      let transcript = "";
+      if (process.env.GROQ_API_KEY) {
+        try {
+          const whisperForm = new FormData();
+          whisperForm.append("file", audioFile, audioFile.name || "audio.webm");
+          whisperForm.append("model", "whisper-large-v3-turbo");
+          whisperForm.append("response_format", "json");
+
+          const whisperRes = await withTimeout(
+            fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+              },
+              body: whisperForm,
+            }),
+            12000
+          );
+
+          if (whisperRes.ok) {
+            const whisperData = await whisperRes.json();
+            transcript = String(whisperData?.text ?? "").trim();
+          } else {
+            console.error("[analyze] Groq Whisper error:", whisperRes.status);
+          }
+        } catch (err: any) {
+          console.warn("[analyze] Groq Whisper failed, checking Gemini audio fallback:", err?.message ?? err);
+        }
+      }
+
+      if (!transcript && GEMINI_API_KEY && contents.length > 0) {
+        const audioModels = ["gemini-3.8-flash", "gemini-4-hydrogen"];
+        for (const audioModel of audioModels) {
+          try {
+            const geminiAudioRes = await withTimeout(
+              ai.models.generateContent({
+                model: audioModel,
+                contents: [
+                  { text: "Transcribe the exact spoken words in this audio recording as plain text. Return only the transcript." },
+                  ...contents,
+                ],
+                config: {
+                  maxOutputTokens: 1024,
+                  temperature: 0.0,
+                },
+              }),
+              8000
+            );
+            const candidate = (geminiAudioRes.text ?? "").trim();
+            if (candidate.length >= 4) {
+              transcript = candidate;
+              break;
+            }
+          } catch (err: any) {
+            console.warn(`[analyze] Gemini audio fallback (${audioModel}) failed:`, err?.message ?? err);
+          }
+        }
+      }
+
+      if (transcript) {
+        ocrText = transcript;
+      } else if (!GEMINI_API_KEY) {
+        return NextResponse.json(
+          { error: "Audio transcription unavailable", message: "Could not transcribe the voice note right now. Please retry." },
+          { status: 503 }
+        );
+      }
+    }
+
     const meaningfulOcrText = ocrText
       .replace(/---\s*Screenshot\s*\d+\s*---/g, "")
       .trim();
@@ -396,48 +504,50 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
     // ── 1. Primary: Ollama Cloud (Vision first, then Text if OCR >= 8 chars) ─
     const OLLAMA_TIMEOUT_MS = 12000;
     if (process.env.OLLAMA_API_KEY) {
-      // 1A: Ollama Vision (qwen3-vl:235b-cloud)
-      try {
-        const ollamaVisionRes = await withTimeout(
-          fetch("https://ollama.com/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${process.env.OLLAMA_API_KEY}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: "qwen3-vl:235b-cloud",
-              temperature: 0.1,
-              response_format: { type: "json_object" },
-              messages: [
-                { role: "system", content: jsonSchemaPrompt },
-                {
-                  role: "user",
-                  content: [
-                    ...imageUrlParts,
-                    {
-                      type: "text",
-                      text: `Analyze all provided screenshots together as one continuous conversation/thread and return the JSON.${qrContextNote}`,
-                    },
-                  ],
-                },
-              ],
+      // 1A: Ollama Vision (qwen3-vl:235b-cloud) when images were uploaded
+      if (imageUrlParts.length > 0) {
+        try {
+          const ollamaVisionRes = await withTimeout(
+            fetch("https://ollama.com/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${process.env.OLLAMA_API_KEY}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                model: "qwen3-vl:235b-cloud",
+                temperature: 0.1,
+                response_format: { type: "json_object" },
+                messages: [
+                  { role: "system", content: jsonSchemaPrompt },
+                  {
+                    role: "user",
+                    content: [
+                      ...imageUrlParts,
+                      {
+                        type: "text",
+                        text: `Analyze all provided screenshots together as one continuous conversation/thread and return the JSON.${qrContextNote}`,
+                      },
+                    ],
+                  },
+                ],
+              }),
             }),
-          }),
-          OLLAMA_TIMEOUT_MS
-        );
+            OLLAMA_TIMEOUT_MS
+          );
 
-        if (ollamaVisionRes.ok) {
-          const ollamaData = await ollamaVisionRes.json();
-          const rawContent = String(ollamaData?.choices?.[0]?.message?.content ?? "");
-          const validRes = await parseModelJsonResponse(rawContent, ocrText || undefined);
-          if (validRes) return validRes;
-        } else {
-          const errText = await ollamaVisionRes.text().catch(() => "");
-          console.error("[analyze] Ollama Vision error:", ollamaVisionRes.status, errText);
+          if (ollamaVisionRes.ok) {
+            const ollamaData = await ollamaVisionRes.json();
+            const rawContent = String(ollamaData?.choices?.[0]?.message?.content ?? "");
+            const validRes = await parseModelJsonResponse(rawContent, ocrText || undefined);
+            if (validRes) return validRes;
+          } else {
+            const errText = await ollamaVisionRes.text().catch(() => "");
+            console.error("[analyze] Ollama Vision error:", ollamaVisionRes.status, errText);
+          }
+        } catch (err: any) {
+          console.warn("[analyze] Ollama Vision failed, checking Ollama text fallback:", err?.message ?? err);
         }
-      } catch (err: any) {
-        console.warn("[analyze] Ollama Vision failed, checking Ollama text fallback:", err?.message ?? err);
       }
 
       // 1B: Ollama Text models if OCR extracted meaningful text or QR payloads exist
@@ -485,7 +595,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
     }
 
     // ── 2. Fallback: Groq Text via OCR / QR ──────────────────────────────────
-    if (meaningfulOcrText.length < 8 && !hasValidQr) {
+    if (meaningfulOcrText.length < 8 && !hasValidQr && !isAudio) {
       console.warn(`[analyze] Providers failed and OCR text too short (${meaningfulOcrText.length} chars) with no QR, returning 422 not_a_message.`);
       return NextResponse.json(
         {
@@ -496,7 +606,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
       );
     }
 
-    if (process.env.GROQ_API_KEY) {
+    if (process.env.GROQ_API_KEY && (meaningfulOcrText.length >= 4 || hasValidQr)) {
       console.log(`[analyze] Falling back to Groq text (${ocrText.length} OCR chars)...`);
       const groqModels = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
 

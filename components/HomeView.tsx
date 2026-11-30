@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "r
 import { useRouter } from "next/navigation";
 import Tesseract from "tesseract.js";
 import { useResult } from "@/components/ResultProvider";
+import { CALL_CHECK_QUESTIONS, scoreLiveCall } from "@/lib/callCheck";
 import { LANGS, SUPPORTED, t, type LangCode } from "@/lib/i18n";
 import { decodeQrFromFiles } from "@/lib/qr";
 import { scoreAnalysis, type RawAnalysisResponse } from "@/lib/scoring";
@@ -28,6 +29,7 @@ const MAX_UPLOAD_BYTES = 3.5 * 1024 * 1024;
 const PREVIEW_MAX_DIMENSION = 420;
 const MAX_FILES = 6;
 const MAX_FILE_SIZE_BYTES = 250 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 4.5 * 1024 * 1024;
 const OCR_TIMEOUT_MS = 10_000;
 const ANALYZE_TIMEOUT_MS = 90_000;
 
@@ -126,12 +128,20 @@ export default function HomeView() {
   const router = useRouter();
   const { setResult, region, setRegion, lang, setLang } = useResult();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [thumbnailUrls, setThumbnailUrls] = useState<string[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [selectedAudio, setSelectedAudio] = useState<File | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
   const [notAMessage, setNotAMessage] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
+  const [activeTab, setActiveTab] = useState<"screenshot" | "call" | "audio">("screenshot");
+  const [callAnswers, setCallAnswers] = useState<boolean[]>(() =>
+    CALL_CHECK_QUESTIONS.map(() => false),
+  );
+  const [familySafeWord, setFamilySafeWord] = useState("");
 
   useEffect(() => {
     return () => {
@@ -235,6 +245,90 @@ export default function HomeView() {
   function removeSelectedFile(indexToRemove: number) {
     setFileError(null);
     setSelectedFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  }
+
+  function handleAudioSelection(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    const isValidAudio =
+      file.type.startsWith("audio/") ||
+      /\.(mp3|wav|m4a|ogg|webm)$/i.test(file.name);
+    if (!isValidAudio) {
+      setAudioError("Use MP3, WAV, M4A, OGG, or WebM audio files.");
+      return;
+    }
+    if (file.size > MAX_AUDIO_BYTES) {
+      setAudioError("Audio file must be under 4.5 MB (max 60 seconds).");
+      return;
+    }
+    setAudioError(null);
+    setSelectedAudio(file);
+  }
+
+  async function handleAnalyzeAudio() {
+    if (!selectedAudio) {
+      audioInputRef.current?.click();
+      return;
+    }
+
+    setAudioError(null);
+    setNotAMessage(false);
+    setIsScanning(true);
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, ANALYZE_TIMEOUT_MS);
+
+    try {
+      const formData = new FormData();
+      formData.append("audio", selectedAudio, selectedAudio.name || "voice-note.webm");
+      formData.append("region", region);
+      formData.append("lang", lang);
+
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      } & RawAnalysisResponse;
+
+      if (!response.ok) {
+        throw new Error(
+          payload.message || payload.error || "Could not analyze voice note.",
+        );
+      }
+
+      const scored = scoreAnalysis({ ...payload, isAudio: true }, "");
+      setResult(scored, []);
+      router.push("/results");
+    } catch (err) {
+      setIsScanning(false);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        if (timedOut) {
+          setAudioError(t("upload.err.timeout", lang));
+        }
+        return;
+      }
+      setAudioError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while analyzing the voice note.",
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
   }
 
   async function handleAnalyze() {
@@ -471,7 +565,285 @@ export default function HomeView() {
             <div className="max-w-[760px] mx-auto">
               {/* Main Surface Container Card */}
               <div className="bg-surface-container-lowest rounded-[20px] p-8 shadow-[0_20px_40px_-15px_rgba(15,23,42,0.12)]">
+                {/* 3-mode switcher pills */}
                 {!isScanning ? (
+                  <div
+                    className="flex flex-wrap items-center gap-1.5 p-1 bg-surface-container-low rounded-xl w-fit mx-auto mb-6"
+                    role="tablist"
+                    aria-label="Scan mode"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "screenshot"}
+                      onClick={() => setActiveTab("screenshot")}
+                      className={`px-3.5 py-1.5 rounded-lg text-label-sm font-label-sm transition-all ${
+                        activeTab === "screenshot"
+                          ? "bg-white text-primary shadow-xs font-semibold"
+                          : "text-on-surface-variant hover:text-on-surface"
+                      }`}
+                    >
+                      Screenshot / QR
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "call"}
+                      onClick={() => setActiveTab("call")}
+                      className={`px-3.5 py-1.5 rounded-lg text-label-sm font-label-sm transition-all ${
+                        activeTab === "call"
+                          ? "bg-white text-primary shadow-xs font-semibold"
+                          : "text-on-surface-variant hover:text-on-surface"
+                      }`}
+                    >
+                      I&apos;m on a call right now
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "audio"}
+                      onClick={() => setActiveTab("audio")}
+                      className={`px-3.5 py-1.5 rounded-lg text-label-sm font-label-sm transition-all ${
+                        activeTab === "audio"
+                          ? "bg-white text-primary shadow-xs font-semibold"
+                          : "text-on-surface-variant hover:text-on-surface"
+                      }`}
+                    >
+                      Voice note / audio
+                    </button>
+                  </div>
+                ) : null}
+                {activeTab === "call" && !isScanning ? (
+                  (() => {
+                    const liveCallResult = scoreLiveCall(callAnswers, region);
+                    const scoreBarColor =
+                      liveCallResult.riskScore >= 66
+                        ? "bg-[#E11D48]"
+                        : liveCallResult.riskScore >= 31
+                          ? "bg-[#D97706]"
+                          : "bg-[#059669]";
+                    const scoreBadgeClass =
+                      liveCallResult.riskScore >= 66
+                        ? "bg-[#FFF1F2] text-[#E11D48]"
+                        : liveCallResult.riskScore >= 31
+                          ? "bg-[#FFFBEB] text-[#D97706]"
+                          : "bg-[#ECFDF5] text-[#059669]";
+
+                    return (
+                      <div className="flex flex-col gap-6" id="view-live-call">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                          <div>
+                            <h2 className="text-[18px] font-bold text-[#0F172A]">
+                              Live Call / Video-Call Pressure Check
+                            </h2>
+                            <p className="text-xs text-[#475569] mt-0.5">
+                              Answer honestly while you are on the phone—updates instantly without AI.
+                            </p>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shrink-0 ${scoreBadgeClass}`}
+                          >
+                            {liveCallResult.riskScore} / 100 — {liveCallResult.riskLabel}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-300 ${scoreBarColor}`}
+                              style={{ width: `${liveCallResult.riskScore}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[11px] text-slate-400 font-medium">
+                            <span>0–30 Safe</span>
+                            <span>31–65 Suspicious</span>
+                            <span>66–100 Likely Scam</span>
+                          </div>
+                        </div>
+
+                        <div className="divide-y divide-slate-100">
+                          {CALL_CHECK_QUESTIONS.map((item, idx) => {
+                            const isYes = Boolean(callAnswers[idx]);
+                            return (
+                              <div
+                                key={item.id}
+                                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                              >
+                                <span className="text-sm font-medium text-[#0F172A]">
+                                  {idx + 1}. {item.question}
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    aria-pressed={isYes}
+                                    onClick={() =>
+                                      setCallAnswers((prev) =>
+                                        prev.map((val, i) => (i === idx ? true : val)),
+                                      )
+                                    }
+                                    className={
+                                      isYes
+                                        ? "px-3.5 py-1.5 rounded-lg bg-[#E11D48] text-white text-xs font-semibold transition-colors"
+                                        : "px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors"
+                                    }
+                                  >
+                                    Yes
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-pressed={!isYes}
+                                    onClick={() =>
+                                      setCallAnswers((prev) =>
+                                        prev.map((val, i) => (i === idx ? false : val)),
+                                      )
+                                    }
+                                    className={
+                                      !isYes
+                                        ? "px-3.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold transition-colors"
+                                        : "px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium transition-colors"
+                                    }
+                                  >
+                                    No
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResult(liveCallResult, []);
+                            router.push("/results");
+                          }}
+                          className="w-full h-14 rounded-xl font-bold text-base bg-[#4F46E5] hover:bg-[#4338CA] text-white shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
+                        >
+                          <span>See full recovery steps</span>
+                          <span className="material-symbols-outlined text-[20px]">
+                            arrow_forward
+                          </span>
+                        </button>
+
+                        {/* Family Safe-Word Card */}
+                        <div className="rounded-xl bg-indigo-50/60 border border-indigo-200/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="space-y-1.5 flex-1">
+                            <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+                              <span className="material-symbols-outlined text-[18px] text-[#4F46E5]">
+                                shield_person
+                              </span>
+                              <span>Family Safe-Word Card</span>
+                            </div>
+                            <p className="text-xs text-[#475569]">
+                              Agree on one secret offline phrase with parents or family. Never stored—stays only on your printed card.
+                            </p>
+                            <input
+                              type="text"
+                              value={familySafeWord}
+                              onChange={(event) => setFamilySafeWord(event.target.value)}
+                              placeholder="Write family safe-word to print (e.g., Mango-42)"
+                              className="w-full max-w-xs px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-primary-container"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-[#4F46E5] hover:bg-indigo-50 transition-colors shrink-0"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">
+                              print
+                            </span>
+                            <span>Print card</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : activeTab === "audio" && !isScanning ? (
+                  <>
+                    <input
+                      ref={audioInputRef}
+                      className="hidden"
+                      type="file"
+                      accept=".mp3,.wav,.m4a,.ogg,.webm,audio/*"
+                      onChange={(event) => {
+                        handleAudioSelection(event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                    <div className="flex flex-col gap-6" id="view-audio">
+                      <div
+                        className="border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/40 rounded-xl p-8 text-center flex flex-col items-center justify-center cursor-pointer transition-colors group"
+                        onClick={() => audioInputRef.current?.click()}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          handleAudioSelection(event.dataTransfer.files);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            audioInputRef.current?.click();
+                          }
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        aria-label="Upload voice note or call recording"
+                      >
+                        <div className="w-14 h-14 rounded-full bg-indigo-100 flex items-center justify-center text-primary-container mb-3 transition-transform group-hover:scale-105">
+                          <span className="material-symbols-outlined text-[30px]">
+                            mic
+                          </span>
+                        </div>
+                        <div className="text-[17px] font-semibold text-[#0F172A]">
+                          {selectedAudio
+                            ? selectedAudio.name
+                            : "Drag a voice note or call recording here, or click to browse"}
+                        </div>
+                        <div className="text-[13px] text-[#475569] mt-1 font-normal" aria-live="polite">
+                          {audioError ??
+                            (selectedAudio
+                              ? `${(selectedAudio.size / (1024 * 1024)).toFixed(2)} MB ready to transcribe & check`
+                              : "Max 60 seconds / 4.5 MB — audio is transcribed and never stored")}
+                        </div>
+                        {selectedAudio ? (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setSelectedAudio(null);
+                              setAudioError(null);
+                            }}
+                            className="mt-3 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:text-[#E11D48] transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">close</span>
+                            Remove audio
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center justify-center">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50/70 border border-indigo-100 text-xs font-medium text-slate-600">
+                          <span className="material-symbols-outlined text-[14px] text-[#4F46E5]">
+                            info
+                          </span>
+                          <span>ScamLens checks spoken tactics, not whether a voice is AI-cloned.</span>
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleAnalyzeAudio}
+                        className="w-full h-14 rounded-xl font-bold text-base bg-[#4F46E5] hover:bg-[#4338CA] text-white shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
+                      >
+                        <span>Analyze voice note</span>
+                        <span className="material-symbols-outlined text-[20px]">
+                          arrow_forward
+                        </span>
+                      </button>
+                    </div>
+                  </>
+                ) : !isScanning ? (
                   <>
                     {/* STATE 1: READY / DEFAULT */}
                     <input

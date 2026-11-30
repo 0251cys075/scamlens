@@ -67,6 +67,8 @@ export interface AnalysisResult {
   isQrOnly?: boolean;
   /** Safe RDAP & homograph forensics results for extracted URLs. */
   domainForensics?: DomainForensicsEntry[];
+  /** True when the scan originated from an uploaded audio / voice note. */
+  isAudio?: boolean;
 }
 
 export interface DemoExample {

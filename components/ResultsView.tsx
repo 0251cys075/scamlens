@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { useResult } from "@/components/ResultProvider";
 import QrCard from "@/components/QrCard";
+import WarningCardModal from "@/components/WarningCardModal";
 import { LANGS, SUPPORTED, t, type LangCode } from "@/lib/i18n";
 import { REGIONS } from "@/lib/regions";
 import { recomputeQrIntent } from "@/lib/scoring";
@@ -273,6 +274,7 @@ export default function ResultsView({
   const [copiedAction, setCopiedAction] = useState<"script" | "summary" | null>(
     null,
   );
+  const [warningModalOpen, setWarningModalOpen] = useState(false);
   const copyTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const actionCopyTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasHydratedChecklist = useRef(false);
@@ -682,6 +684,14 @@ export default function ResultsView({
 <span>Try the 3-second check</span>
 </a>
 ) : null}
+<button
+  type="button"
+  onClick={() => setWarningModalOpen(true)}
+  className="h-12 px-6 rounded-xl bg-white/10 hover:bg-white/15 text-white font-label-md text-label-md flex items-center gap-2 backdrop-blur-md transition-all max-lg:w-full max-lg:justify-center"
+>
+  <span className="material-symbols-outlined text-[18px]">family_restroom</span>
+  <span>Warn my family</span>
+</button>
 </div>
 </div>
 </div>
@@ -1289,6 +1299,12 @@ export default function ResultsView({
 
 
 
+      <WarningCardModal
+        isOpen={warningModalOpen}
+        onClose={() => setWarningModalOpen(false)}
+        result={result}
+        headline={headline}
+      />
     </div>
   );
 }
