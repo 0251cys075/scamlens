@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><title>ScamLens</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"outline":"#777587","inverse-primary":"#c3c0ff","on-tertiary-container":"#ffd0d2","on-tertiary-fixed":"#40000c","primary-fixed":"#e2dfff","surface-dim":"#ccdbf3","primary-fixed-dim":"#c3c0ff","outline-variant":"#c7c4d8","surface-container-highest":"#d5e3fc","surface":"#f8f9ff","on-primary-fixed-variant":"#3323cc","surface-bright":"#f8f9ff","inverse-on-surface":"#eaf1ff","background":"#f8f9ff","on-primary-fixed":"#0f0069","inverse-surface":"#233144","on-secondary-fixed-variant":"#3f465c","on-primary":"#ffffff","primary":"#3525cd","on-secondary-fixed":"#131b2e","on-tertiary":"#ffffff","on-tertiary-fixed-variant":"#920028","surface-container-low":"#eff4ff","on-secondary-container":"#5c647a","tertiary-container":"#c20038","error":"#ba1a1a","tertiary-fixed":"#ffdada","on-secondary":"#ffffff","on-error-container":"#93000a","surface-tint":"#4d44e3","surface-container-high":"#dce9ff","tertiary-fixed-dim":"#ffb3b6","error-container":"#ffdad6","on-error":"#ffffff","secondary-fixed-dim":"#bec6e0","on-primary-container":"#dad7ff","on-surface-variant":"#464555","secondary-container":"#dae2fd","tertiary":"#950029","on-background":"#0d1c2e","surface-container-lowest":"#ffffff","surface-container":"#e6eeff","secondary-fixed":"#dae2fd","on-surface":"#0d1c2e","primary-container":"#4f46e5","secondary":"#565e74","surface-variant":"#d5e3fc"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"space-sm":"0.75rem","margin-sm":"1rem","margin":"2rem","space-lg":"1.5rem","gutter-sm":"1rem","gutter":"1.5rem","space-xl":"2.5rem","space-xs":"0.5rem","space-md":"1rem"},"fontFamily":{"headline-xl":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"body-lg":["Plus Jakarta Sans"],"label-md":["Plus Jakarta Sans"],"label-sm":["Plus Jakarta Sans"],"headline-sm":["Plus Jakarta Sans"],"headline-xl-mobile":["Plus Jakarta Sans"],"body-sm":["Plus Jakarta Sans"],"headline-lg-mobile":["Plus Jakarta Sans"],"body-md":["Plus Jakarta Sans"]},"fontSize":{"headline-xl":["56px",{"lineHeight":"64px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-lg":["28px",{"lineHeight":"36px","letterSpacing":"-0.01em","fontWeight":"600"}],"body-lg":["18px",{"lineHeight":"28px","fontWeight":"400"}],"label-md":["14px",{"lineHeight":"20px","letterSpacing":"0.01em","fontWeight":"600"}],"label-sm":["13px",{"lineHeight":"18px","letterSpacing":"0.01em","fontWeight":"500"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"-0.005em","fontWeight":"600"}],"headline-xl-mobile":["36px",{"lineHeight":"44px","letterSpacing":"-0.015em","fontWeight":"700"}],"body-sm":["14px",{"lineHeight":"20px","fontWeight":"400"}],"headline-lg-mobile":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"600"}],"body-md":["16px",{"lineHeight":"24px","fontWeight":"400"}]}}}};</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface text-on-surface font-body-md flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/80 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin-sm flex items-center justify-between gap-space-xs"><div class="flex items-center gap-space-xs min-w-0"><a class="flex items-center gap-space-xs shrink-0 min-h-[44px]" data-path="scamlens-results" href="#"><div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center shrink-0"><svg class="w-5 h-5" fill="none" viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="10.5" cy="10.5" r="5.5" stroke="#FFFFFF" stroke-width="2.2"></circle><path d="M14.8 14.8L19 19" stroke="#FFFFFF" stroke-linecap="round" stroke-width="2.2"></path><path d="M12.5 5.2L16.8 6.8L12.5 8.5V5.2Z" fill="#EF4444"></path></svg></div><span class="font-headline-sm text-headline-sm font-bold text-on-surface tracking-tight">ScamLens</span></a><button class="min-h-[44px] px-space-xs rounded-lg flex items-center gap-1 font-label-sm text-label-sm text-on-surface-variant hover:bg-primary-fixed/50 hover:text-primary transition-colors whitespace-nowrap shrink-0" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[16px]">arrow_back</span><span>Analyze another</span></button></div><div class="relative shrink-0"><select aria-label="Region" class="min-h-[44px] pl-space-xs pr-space-md bg-transparent font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface focus:outline-none cursor-pointer"><option selected="" value="global">Global</option><option value="india">India</option><option value="us">US</option><option value="uk">UK</option></select></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin-sm pt-16 bg-surface"><div class="flex flex-col w-full gap-space-md pb-space-lg">
+<!-- 1. VERDICT CARD -->
+<section class="w-full bg-surface-container-lowest rounded-xl shadow-md overflow-hidden relative p-space-lg">
+<div class="absolute inset-y-0 left-0 w-1 bg-tertiary-container"></div>
+<div class="flex flex-col items-center text-center gap-space-sm">
+<!-- Semicircular Gauge -->
+<div class="relative w-48 h-28 flex items-end justify-center">
+<svg class="w-48 h-28 overflow-visible" fill="none" viewbox="0 0 200 110" xmlns="http://www.w3.org/2000/svg">
+<path d="M 20 100 A 80 80 0 0 1 180 100" stroke="#E2E8F0" stroke-linecap="round" stroke-width="14"></path>
+<path d="M 20 100 A 80 80 0 0 1 164.7 53.0" stroke="#E11D48" stroke-linecap="round" stroke-width="14"></path>
+</svg>
+<div class="absolute bottom-0 flex flex-col items-center">
+<span class="font-headline-xl-mobile text-headline-xl-mobile text-tertiary-container leading-none">80<span class="font-body-md text-body-md text-on-surface-variant">/100</span></span>
+<span class="font-label-md text-label-md text-tertiary-container flex items-center gap-1 mt-1">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">warning</span>
+            Likely Scam
+          </span>
+</div>
+</div>
+<!-- Category Chip -->
+<span class="inline-flex items-center gap-1.5 px-space-sm py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[15px]">person_alert</span>
+        Family impersonation
+      </span>
+<!-- Summary -->
+<p class="font-body-md text-body-md text-on-surface">
+        This message shows 4 classic signs of an impersonation scam. Do not send any money.
+      </p>
+<!-- Legend -->
+<div class="w-full pt-space-xs flex flex-wrap items-center justify-center gap-x-space-md gap-y-1 font-label-sm text-label-sm text-on-surface-variant">
+<span class="inline-flex items-center gap-1.5">
+<svg class="w-2.5 h-2.5" viewbox="0 0 10 10"><circle cx="5" cy="5" fill="#059669" r="5"></circle></svg>
+          Safe 0-30
+        </span>
+<span class="inline-flex items-center gap-1.5">
+<svg class="w-2.5 h-2.5" viewbox="0 0 10 10"><circle cx="5" cy="5" fill="#D97706" r="5"></circle></svg>
+          Suspicious 31-65
+        </span>
+<span class="inline-flex items-center gap-1.5">
+<svg class="w-2.5 h-2.5" viewbox="0 0 10 10"><circle cx="5" cy="5" fill="#E11D48" r="5"></circle></svg>
+          Likely scam 66-100
+        </span>
+</div>
+</div>
+</section>
+<!-- 2. YOUR SCREENSHOT -->
+<section class="w-full bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Your screenshot</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">4 flags marked</span>
+</div>
+<div class="w-full bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-sm">
+<!-- Chat Header -->
+<div class="flex items-center gap-space-xs pb-space-xs">
+<div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">person</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Unknown Number</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Today</span>
+</div>
+</div>
+<!-- Bubble 1 -->
+<div class="relative bg-surface-container-lowest rounded-xl rounded-tl-sm p-space-sm shadow-sm max-w-[90%] pr-8">
+<p class="font-body-sm text-body-sm text-on-surface">Hi Mum, this is my new number. My old phone broke.</p>
+<span class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shadow-sm">1</span>
+</div>
+<!-- Bubble 2 -->
+<div class="relative bg-surface-container-lowest rounded-xl rounded-tl-sm p-space-sm shadow-sm max-w-[90%] pr-8">
+<p class="font-body-sm text-body-sm text-on-surface">I need to pay a bill today, can you help me right now?</p>
+<span class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shadow-sm">2</span>
+</div>
+<!-- Bubble 3 -->
+<div class="relative bg-surface-container-lowest rounded-xl rounded-tl-sm p-space-sm shadow-sm max-w-[90%] pr-8">
+<p class="font-body-sm text-body-sm text-on-surface">Can't call, my screen is cracked. Just text me.</p>
+<span class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shadow-sm">3</span>
+</div>
+<!-- Bubble 4 -->
+<div class="relative bg-primary-fixed rounded-xl rounded-tr-sm p-space-sm shadow-sm max-w-[90%] self-end pr-8">
+<p class="font-body-sm text-body-sm text-on-primary-fixed">Please transfer $450 to this account.</p>
+<span class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shadow-sm">4</span>
+</div>
+</div>
+</section>
+<!-- 3. RED FLAGS FOUND -->
+<section class="w-full bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-sm">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Red flags found</h2>
+<div class="flex flex-col gap-space-sm">
+<!-- Flag 1 -->
+<div class="bg-surface-container-low rounded-xl overflow-hidden relative p-space-sm pl-space-md flex flex-col gap-1">
+<div class="absolute inset-y-0 left-0 w-1 bg-tertiary-container"></div>
+<div class="flex items-center gap-space-xs">
+<span class="w-5 h-5 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shrink-0">1</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">Impersonation</span>
+</div>
+<p class="font-label-md text-label-md text-on-surface">"Hi Mum, this is my new number"</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Scammers claim a new number to avoid being recognised.</p>
+</div>
+<!-- Flag 2 -->
+<div class="bg-surface-container-low rounded-xl overflow-hidden relative p-space-sm pl-space-md flex flex-col gap-1">
+<div class="absolute inset-y-0 left-0 w-1 bg-tertiary-container"></div>
+<div class="flex items-center gap-space-xs">
+<span class="w-5 h-5 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shrink-0">2</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">Urgency</span>
+</div>
+<p class="font-label-md text-label-md text-on-surface">"I need to pay a bill today"</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Pressure to act before you think.</p>
+</div>
+<!-- Flag 3 -->
+<div class="bg-surface-container-low rounded-xl overflow-hidden relative p-space-sm pl-space-md flex flex-col gap-1">
+<div class="absolute inset-y-0 left-0 w-1 bg-tertiary-container"></div>
+<div class="flex items-center gap-space-xs">
+<span class="w-5 h-5 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shrink-0">3</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">Isolation</span>
+</div>
+<p class="font-label-md text-label-md text-on-surface">"Can't call, my screen is cracked"</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Avoids the one test that would expose them.</p>
+</div>
+<!-- Flag 4 -->
+<div class="bg-surface-container-low rounded-xl overflow-hidden relative p-space-sm pl-space-md flex flex-col gap-1">
+<div class="absolute inset-y-0 left-0 w-1 bg-tertiary-container"></div>
+<div class="flex items-center gap-space-xs">
+<span class="w-5 h-5 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm flex items-center justify-center shrink-0">4</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">Payment request</span>
+</div>
+<p class="font-label-md text-label-md text-on-surface">"Please transfer $450"</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Money to an unknown account.</p>
+</div>
+</div>
+</section>
+<!-- 4. WHERE THIS SCAM IS HEADING -->
+<section class="w-full bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Where this scam is heading</h2>
+<!-- 5-step Vertical Stepper -->
+<div class="flex flex-col gap-space-sm">
+<!-- Step 1 -->
+<div class="flex items-center gap-space-sm">
+<div class="w-7 h-7 rounded-full bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface">1. Hook</span>
+</div>
+<!-- Step 2 -->
+<div class="flex items-center gap-space-sm">
+<div class="w-7 h-7 rounded-full bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface">2. Trust</span>
+</div>
+<!-- Step 3 -->
+<div class="flex items-center gap-space-sm">
+<div class="w-7 h-7 rounded-full bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface">3. Urgency</span>
+</div>
+<!-- Step 4 (Current) -->
+<div class="flex items-center justify-between bg-primary-fixed/50 rounded-xl p-space-xs pr-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="relative w-7 h-7 flex items-center justify-center shrink-0">
+<span class="absolute inset-0 rounded-full bg-primary-container/40 animate-ping"></span>
+<div class="relative w-7 h-7 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm flex items-center justify-center">4</div>
+</div>
+<span class="font-label-md text-label-md text-primary">4. Isolation</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm">Current</span>
+</div>
+<!-- Step 5 (Next) -->
+<div class="flex items-center justify-between px-space-xs">
+<div class="flex items-center gap-space-sm">
+<div class="w-7 h-7 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm flex items-center justify-center shrink-0">5</div>
+<span class="font-body-md text-body-md text-on-surface-variant">5. Payment</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">Next</span>
+</div>
+</div>
+<!-- Amber-style Callout -->
+<div class="bg-secondary-container/70 rounded-xl p-space-sm flex items-start gap-space-xs">
+<span class="material-symbols-outlined text-[20px] text-on-secondary-fixed-variant shrink-0 mt-0.5">info</span>
+<p class="font-body-sm text-body-sm text-on-secondary-fixed-variant">
+        Next, they will probably send account details and push you to transfer money quickly.
+      </p>
+</div>
+</section>
+<!-- 5. TRY THE 3-SECOND CHECK -->
+<section class="w-full bg-primary-fixed/60 rounded-xl shadow-sm p-space-lg flex flex-col gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[22px] text-primary">verified_user</span>
+<h2 class="font-headline-sm text-headline-sm text-on-primary-fixed">Try the 3-second check</h2>
+</div>
+<p class="font-body-sm text-body-sm text-on-primary-fixed-variant">
+      Ask a question only the real person can answer.
+    </p>
+<div class="bg-surface-container-lowest rounded-xl p-space-sm shadow-sm">
+<p class="font-body-md text-body-md text-on-surface" id="check-quote">
+        "Quick check before I send anything: what was the name of our first pet?"
+      </p>
+</div>
+<button class="w-full h-12 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md flex items-center justify-center gap-space-xs hover:bg-primary transition-colors" id="copy-check-btn" type="button">
+<span class="material-symbols-outlined text-[18px]" id="copy-check-icon">content_copy</span>
+<span id="copy-check-text">Copy message</span>
+</button>
+</section>
+<!-- 6. HOW WE SCORED IT -->
+<section class="w-full bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-sm">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">How we scored it</h2>
+<div class="flex flex-col gap-space-xs">
+<!-- Row 1 -->
+<div class="bg-surface-container-low rounded-xl p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between gap-space-xs">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface">Money request</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rule check</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">cancel</span>Fail
+            </span>
+<span class="font-label-md text-label-md text-tertiary-container">+30</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Asks you to send money</p>
+</div>
+<!-- Row 2 -->
+<div class="bg-surface-container-low rounded-xl p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between gap-space-xs">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface">New payment details</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rule check</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">cancel</span>Fail
+            </span>
+<span class="font-label-md text-label-md text-tertiary-container">+25</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Asks for a transfer to an unknown account</p>
+</div>
+<!-- Row 3 -->
+<div class="bg-surface-container-low rounded-xl p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between gap-space-xs">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface">Urgency</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">AI-detected tactic</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">warning</span>Warn
+            </span>
+<span class="font-label-md text-label-md text-on-surface">+10</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Pushes you to pay today</p>
+</div>
+<!-- Row 4 -->
+<div class="bg-surface-container-low rounded-xl p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between gap-space-xs">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface">Avoids calling</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">AI-detected tactic</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">warning</span>Warn
+            </span>
+<span class="font-label-md text-label-md text-on-surface">+15</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Gives a reason you can't call</p>
+</div>
+<!-- Row 5 -->
+<div class="bg-surface-container-low rounded-xl p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between gap-space-xs">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface">Suspicious links</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rule check</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>Pass
+            </span>
+<span class="font-label-md text-label-md text-on-surface-variant">0</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">No links in this message</p>
+</div>
+<!-- Row 6 -->
+<div class="bg-surface-container-low rounded-xl p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between gap-space-xs">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface">Lookalike website</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rule check</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>Pass
+            </span>
+<span class="font-label-md text-label-md text-on-surface-variant">0</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">No fake domains found</p>
+</div>
+</div>
+<!-- Footer -->
+<div class="pt-space-xs flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface">Total risk score: 80 / 100</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">30 + 25 + 10 + 15</span>
+</div>
+</section>
+<!-- 7. ALREADY SENT MONEY OR CLICKED A LINK? -->
+<section class="w-full bg-surface-container-lowest rounded-xl shadow-md overflow-hidden relative p-space-lg flex flex-col gap-space-md"><div class="absolute inset-x-0 top-0 h-1 bg-tertiary-container"></div><div class="flex items-center gap-space-xs pt-1"><span class="material-symbols-outlined text-[22px] text-tertiary-container">emergency</span><h2 class="font-headline-sm text-headline-sm text-on-surface">Already sent money or clicked a link?</h2></div><!-- Region Tabs --><div class="flex items-center gap-1 bg-surface-container-low p-1 rounded-xl" role="tablist"><button class="region-tab flex-1 py-2 rounded-lg font-label-sm text-label-sm bg-surface-container-lowest text-on-surface shadow-sm transition-colors" data-region="global" type="button">Global</button><button class="region-tab flex-1 py-2 rounded-lg font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors" data-region="india" type="button">India</button><button class="region-tab flex-1 py-2 rounded-lg font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors" data-region="us" type="button">US</button><button class="region-tab flex-1 py-2 rounded-lg font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors" data-region="uk" type="button">UK</button></div><!-- Regional Hotline Banners --><div class="flex flex-col" id="hotline-container"><!-- Global Panel --><div class="region-panel bg-secondary-container/70 rounded-xl p-space-sm flex flex-col gap-1" id="panel-global"><div class="flex items-center justify-between gap-space-xs"><div class="flex items-center gap-1.5 min-w-0"><span class="material-symbols-outlined text-[18px] text-on-secondary-fixed-variant">public</span><span class="font-label-md text-label-md text-on-secondary-fixed-variant">24/7 International Bank Fraud Collect Line</span></div></div><p class="font-body-sm text-body-sm text-on-secondary-fixed-variant">Dial the international collect helpline printed directly on the reverse of your payment card immediately to freeze transfers globally.</p></div><!-- India Panel --><div class="region-panel hidden bg-tertiary-fixed/50 rounded-xl p-space-sm flex flex-col gap-1.5" id="panel-india"><div class="flex items-center justify-between gap-space-xs"><div class="flex items-center gap-1.5 min-w-0"><span class="material-symbols-outlined text-[18px] text-tertiary-container">call</span><span class="font-label-md text-label-md text-on-tertiary-fixed">National Cyber Crime Helpline: 1930</span></div><a class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-tertiary-container text-on-tertiary font-label-sm text-label-sm shadow-sm" href="tel:1930"><span class="material-symbols-outlined text-[14px]">call</span>Call 1930</a></div><p class="font-body-sm text-body-sm text-on-tertiary-fixed-variant">Available 24x7, Toll-Free. Helps freeze fraudulent transactions within golden hours.</p><div class="pt-0.5"><a class="font-label-sm text-label-sm text-tertiary-container underline" href="https://cybercrime.gov.in" rel="noopener noreferrer" target="_blank">Report incident at cybercrime.gov.in →</a></div></div><!-- US Panel --><div class="region-panel hidden bg-secondary-container/70 rounded-xl p-space-sm flex flex-col gap-1.5" id="panel-us"><div class="flex items-center justify-between gap-space-xs"><div class="flex items-center gap-1.5 min-w-0"><span class="material-symbols-outlined text-[18px] text-on-secondary-fixed-variant">shield</span><span class="font-label-md text-label-md text-on-secondary-fixed-variant">FTC Fraud Hotline: 1-877-FTC-HELP</span></div><a class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm shadow-sm" href="tel:18773824357"><span class="material-symbols-outlined text-[14px]">call</span>Call</a></div><p class="font-body-sm text-body-sm text-on-secondary-fixed-variant">Call 1-877-382-4357 or file an urgent complaint with FBI Internet Crime Complaint Center (IC3).</p><div class="pt-0.5"><a class="font-label-sm text-label-sm text-primary underline" href="https://reportfraud.ftc.gov" rel="noopener noreferrer" target="_blank">Report at ReportFraud.ftc.gov →</a></div></div><!-- UK Panel --><div class="region-panel hidden bg-secondary-container/70 rounded-xl p-space-sm flex flex-col gap-1.5" id="panel-uk"><div class="flex items-center justify-between gap-space-xs"><div class="flex items-center gap-1.5 min-w-0"><span class="material-symbols-outlined text-[18px] text-on-secondary-fixed-variant">support_agent</span><span class="font-label-md text-label-md text-on-secondary-fixed-variant">Stop Scams UK: 159</span></div><a class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm shadow-sm" href="tel:159"><span class="material-symbols-outlined text-[14px]">call</span>Call 159</a></div><p class="font-body-sm text-body-sm text-on-secondary-fixed-variant">Direct instant line to your bank's fraud team. For non-emergencies call Action Fraud at 0300 123 2040.</p><div class="pt-0.5"><a class="font-label-sm text-label-sm text-primary underline" href="https://www.actionfraud.police.uk" rel="noopener noreferrer" target="_blank">Report at actionfraud.police.uk →</a></div></div></div><!-- Numbered Checklist with Most Urgent badge on Step 1 --><div class="flex flex-col gap-space-sm"><label class="flex items-start gap-space-sm cursor-pointer"><input class="mt-1 w-5 h-5 rounded accent-primary-container shrink-0" type="checkbox"/><div class="flex flex-col gap-1 min-w-0"><div class="flex items-center gap-space-xs flex-wrap"><span class="font-body-sm text-body-sm font-bold text-on-surface">1. Contact your bank or card provider</span><span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm font-bold">Most Urgent</span></div><p class="font-body-sm text-body-sm text-on-surface-variant">Request an immediate hold or freeze on the transaction before settlement.</p></div></label><label class="flex items-start gap-space-sm cursor-pointer"><input class="mt-1 w-5 h-5 rounded accent-primary-container shrink-0" type="checkbox"/><span class="font-body-sm text-body-sm text-on-surface">2. Change passwords on affected accounts and turn on two-factor sign-in.</span></label><label class="flex items-start gap-space-sm cursor-pointer"><input class="mt-1 w-5 h-5 rounded accent-primary-container shrink-0" type="checkbox"/><span class="font-body-sm text-body-sm text-on-surface">3. Log out of unknown devices and remove suspicious app permissions.</span></label><label class="flex items-start gap-space-sm cursor-pointer"><input class="mt-1 w-5 h-5 rounded accent-primary-container shrink-0" type="checkbox"/><span class="font-body-sm text-body-sm text-on-surface">4. Report it to your local fraud authority and keep screenshots as evidence.</span></label></div><!-- Single Solid Crimson Action Button --><a class="w-full h-12 rounded-xl bg-tertiary-container text-on-tertiary font-label-md text-label-md flex items-center justify-center gap-space-xs hover:opacity-95 transition-opacity" href="#" id="region-action-btn"><span class="material-symbols-outlined text-[18px]" id="region-action-icon">shield</span><span id="region-action-text">Find your local fraud helpline</span></a><script>(function(){const tabs=document.querySelectorAll('.region-tab');const panels={global:document.getElementById('panel-global'),india:document.getElementById('panel-india'),us:document.getElementById('panel-us'),uk:document.getElementById('panel-uk')};const actionBtn=document.getElementById('region-action-btn');const actionText=document.getElementById('region-action-text');const actionIcon=document.getElementById('region-action-icon');const actionConfig={global:{text:'Find your local fraud helpline',icon:'shield',href:'#'},india:{text:'Call 1930 Cyber Crime Helpline',icon:'call',href:'tel:1930'},us:{text:'Call FTC Fraud Hotline (1-877-FTC-HELP)',icon:'call',href:'tel:18773824357'},uk:{text:'Call Stop Scams UK 159',icon:'call',href:'tel:159'}};tabs.forEach(function(tab){tab.addEventListener('click',function(){const region=tab.getAttribute('data-region');tabs.forEach(function(t){t.classList.remove('bg-surface-container-lowest','text-on-surface','shadow-sm');t.classList.add('text-on-surface-variant');});tab.classList.add('bg-surface-container-lowest','text-on-surface','shadow-sm');tab.classList.remove('text-on-surface-variant');Object.keys(panels).forEach(function(k){if(panels[k]){if(k===region){panels[k].classList.remove('hidden');}else{panels[k].classList.add('hidden');}}});if(actionConfig[region]){if(actionText)actionText.textContent=actionConfig[region].text;if(actionIcon)actionIcon.textContent=actionConfig[region].icon;if(actionBtn)actionBtn.setAttribute('href',actionConfig[region].href);}});});})();</script></section>
+</div>
+<script>
+  (function () {
+    const copyBtn = document.getElementById('copy-check-btn');
+    const copyIcon = document.getElementById('copy-check-icon');
+    const copyText = document.getElementById('copy-check-text');
+    const quoteEl = document.getElementById('check-quote');
+
+    if (copyBtn && quoteEl) {
+      copyBtn.addEventListener('click', function () {
+        const text = quoteEl.textContent.trim();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+        }
+        copyIcon.textContent = 'check';
+        copyText.textContent = 'Copied';
+        setTimeout(function () {
+          copyIcon.textContent = 'content_copy';
+          copyText.textContent = 'Copy message';
+        }, 2000);
+      });
+    }
+
+    const tabs = document.querySelectorAll('.region-tab');
+    const indiaPanel = document.getElementById('india-panel');
+    const actionText = document.getElementById('region-action-text');
+    const actionLabels = {
+      global: 'Find your local fraud helpline',
+      india: 'Call 1930 Cyber Crime Helpline',
+      us: 'Report to FTC (ReportFraud.ftc.gov)',
+      uk: 'Report to Action Fraud UK'
+    };
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        const region = tab.getAttribute('data-region');
+        tabs.forEach(function (t) {
+          t.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+          t.classList.add('text-on-surface-variant');
+        });
+        tab.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+        tab.classList.remove('text-on-surface-variant');
+
+        if (indiaPanel) {
+          if (region === 'india') {
+            indiaPanel.classList.remove('hidden');
+          } else {
+            indiaPanel.classList.add('hidden');
+          }
+        }
+        if (actionText && actionLabels[region]) {
+          actionText.textContent = actionLabels[region];
+        }
+      });
+    });
+  })();
+</script></main><footer class="w-full px-margin-sm py-space-md pb-safe bg-surface text-center"><p class="font-body-sm text-body-sm text-on-surface-variant">ScamLens gives guidance, not legal or financial advice.</p></footer></body></html>

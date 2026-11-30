@@ -1,0 +1,995 @@
+"use client";
+
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useResult } from "@/components/ResultProvider";
+import { scoreAnalysis, type RawAnalysisResponse } from "@/lib/scoring";
+
+const MAX_DIMENSION = 1400;
+const MAX_UPLOAD_BYTES = 3.5 * 1024 * 1024;
+const PREVIEW_MAX_DIMENSION = 420;
+const MAX_FILES = 6;
+const MAX_FILE_SIZE_BYTES = 250 * 1024 * 1024;
+const ANALYZE_TIMEOUT_MS = 90_000;
+
+async function prepareImageForUpload(file: File): Promise<{
+  uploadBlob: Blob;
+  previewDataUrl: string;
+}> {
+  const imageBitmap = await createImageBitmap(file);
+  try {
+    const longestSide = Math.max(imageBitmap.width, imageBitmap.height);
+    const scale = longestSide > MAX_DIMENSION ? MAX_DIMENSION / longestSide : 1;
+    const width = Math.max(1, Math.round(imageBitmap.width * scale));
+    const height = Math.max(1, Math.round(imageBitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Could not prepare image in this browser.");
+    }
+    ctx.drawImage(imageBitmap, 0, 0, width, height);
+
+    let uploadBlob: Blob | null = null;
+    for (const quality of [0.85, 0.72, 0.58, 0.45]) {
+      const candidate = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", quality),
+      );
+      if (candidate && candidate.size <= MAX_UPLOAD_BYTES) {
+        uploadBlob = candidate;
+        break;
+      }
+      uploadBlob = candidate;
+    }
+
+    if (!uploadBlob || uploadBlob.size > MAX_UPLOAD_BYTES) {
+      throw new Error("Image is still over 3.5 MB after compression.");
+    }
+
+    // Small preview data URL so sessionStorage stays well within quota.
+    const previewScale =
+      longestSide > PREVIEW_MAX_DIMENSION
+        ? PREVIEW_MAX_DIMENSION / longestSide
+        : 1;
+    const previewCanvas = document.createElement("canvas");
+    previewCanvas.width = Math.max(1, Math.round(imageBitmap.width * previewScale));
+    previewCanvas.height = Math.max(1, Math.round(imageBitmap.height * previewScale));
+    const previewCtx = previewCanvas.getContext("2d");
+    let previewDataUrl = "";
+    if (previewCtx) {
+      previewCtx.drawImage(
+        imageBitmap,
+        0,
+        0,
+        previewCanvas.width,
+        previewCanvas.height,
+      );
+      previewDataUrl = previewCanvas.toDataURL("image/jpeg", 0.62);
+    }
+
+    return { uploadBlob, previewDataUrl };
+  } finally {
+    imageBitmap.close();
+  }
+}
+
+export default function HomeView() {
+  const router = useRouter();
+  const { setResult } = useResult();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [thumbnailUrls, setThumbnailUrls] = useState<string[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [notAMessage, setNotAMessage] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selectedFiles.length === 0) {
+      setThumbnailUrls([]);
+      return;
+    }
+
+    const objectUrls = selectedFiles.map((file) => URL.createObjectURL(file));
+    setThumbnailUrls(objectUrls);
+
+    return () => {
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [selectedFiles]);
+
+  // Ctrl+V clipboard paste support — only when not currently scanning
+  useEffect(() => {
+    if (isScanning) return;
+
+    function handlePaste(e: ClipboardEvent) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const pastedImages: File[] = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            pastedImages.push(file);
+          }
+        }
+      }
+      if (pastedImages.length > 0) {
+        handleFiles(pastedImages);
+      }
+    }
+
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [isScanning]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function handleFiles(files: FileList | File[] | null) {
+    const incoming = files ? Array.from(files) : [];
+    if (incoming.length === 0) return;
+
+    const validIncoming: File[] = [];
+    for (const file of incoming) {
+      const isImage =
+        file.type.startsWith("image/") ||
+        /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+      if (!isImage) {
+        setNotAMessage(false);
+        setFileError("Use PNG, JPG, or WebP image files.");
+        return;
+      }
+
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        setNotAMessage(false);
+        setFileError("Each image must be under 250 MB. Please choose a smaller file.");
+        return;
+      }
+
+      validIncoming.push(file);
+    }
+
+    setNotAMessage(false);
+    setFileError(null);
+    setSelectedFiles((prev) => {
+      const merged = [...prev];
+      for (const file of validIncoming) {
+        const duplicate = merged.some(
+          (existing) => existing.name === file.name && existing.size === file.size,
+        );
+        if (duplicate) continue;
+        if (merged.length >= MAX_FILES) {
+          setFileError(`You can upload up to ${MAX_FILES} screenshots per scan.`);
+          break;
+        }
+        merged.push(file);
+      }
+      return merged;
+    });
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    handleFiles(event.target.files);
+    event.target.value = "";
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    handleFiles(event.dataTransfer.files);
+  }
+
+  function removeSelectedFile(indexToRemove: number) {
+    setFileError(null);
+    setSelectedFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  }
+
+  async function handleAnalyze() {
+    if (selectedFiles.length === 0) {
+      fileInputRef.current?.click();
+      return;
+    }
+
+    setNotAMessage(false);
+    setFileError(null);
+    setIsScanning(true);
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, ANALYZE_TIMEOUT_MS);
+
+    try {
+      const prepared = await Promise.all(
+        selectedFiles.map((file) => prepareImageForUpload(file)),
+      );
+      const formData = new FormData();
+      prepared.forEach(({ uploadBlob }, index) => {
+        const baseName = selectedFiles[index]?.name
+          ? selectedFiles[index].name.replace(/\.[^.]+$/, "")
+          : `screenshot-${index + 1}`;
+        formData.append("images", uploadBlob, `${baseName}.jpg`);
+      });
+      const previewUrls = prepared
+        .map((item) => item.previewDataUrl)
+        .filter(Boolean);
+
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      } & RawAnalysisResponse;
+
+      if (response.status === 422) {
+        setIsScanning(false);
+        setNotAMessage(true);
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          payload.message || payload.error || "Could not analyze screenshot.",
+        );
+      }
+
+      const scored = scoreAnalysis(payload, previewUrls[0] ?? "");
+      setResult(scored, previewUrls);
+      router.push("/results");
+    } catch (err) {
+      setIsScanning(false);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        if (timedOut) {
+          setFileError("Analysis timed out after 90 seconds. Please try again.");
+        }
+        return;
+      }
+      setFileError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while analyzing the screenshot.",
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
+  }
+
+  function handleCancelScan() {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsScanning(false);
+  }
+
+  function handleTryExample() {
+    setNotAMessage(false);
+    document.getElementById("examples")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  return (
+    <div className="bg-background font-body-md text-on-surface antialiased">
+      <header className="fixed top-0 left-0 w-full z-50 bg-[#0F172A]/85 backdrop-blur-md">
+        <div className="h-20 w-full max-w-[1440px] mx-auto px-margin flex items-center justify-between">
+          <a
+            className="flex items-center gap-space-sm group"
+            data-path="scamlens-scanner"
+            href="#"
+          >
+            <div className="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center relative shadow-sm">
+              <svg
+                className="w-5 h-5 text-on-primary"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2.5"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="m20 20-3.5-3.5"></path>
+              </svg>
+              <span className="absolute -top-1 -right-1 w-3 h-2.5 bg-tertiary-container rounded-xs transform rotate-12 flex items-center justify-center">
+                <span className="w-1 h-1 bg-white rounded-full"></span>
+              </span>
+            </div>
+            <div className="flex items-baseline tracking-tight font-headline-lg text-headline-lg text-white font-bold">
+              Scam
+              <span className="text-primary-fixed-dim font-headline-lg text-headline-lg">
+                Lens
+              </span>
+            </div>
+          </a>
+          <div className="flex items-center gap-space-md">
+            <div className="hidden md:flex items-center gap-space-xs px-space-sm py-1.5 rounded-full border border-white/10 bg-white/5 backdrop-blur-sm text-white/80 font-label-sm text-label-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary-fixed"></span>
+              <span>AI reads it. Rules verify it.</span>
+            </div>
+            <nav
+              className="flex items-center bg-white/10 rounded-full p-1 backdrop-blur-sm"
+              data-active-classes="bg-white/20 text-white font-bold"
+            >
+              <a
+                aria-current="page"
+                className="px-3 py-1 rounded-full transition-colors bg-white/20 text-white font-bold"
+                data-path="scamlens-scanner"
+                href="#"
+              >
+                Global
+              </a>
+              <a
+                className="px-3 py-1 rounded-full text-white/70 hover:text-white font-label-sm text-label-sm transition-colors"
+                data-path="scamlens-india"
+                href="#"
+              >
+                India
+              </a>
+              <a
+                className="px-3 py-1 rounded-full text-white/70 hover:text-white font-label-sm text-label-sm transition-colors"
+                data-path="scamlens-us"
+                href="#"
+              >
+                US
+              </a>
+              <a
+                className="px-3 py-1 rounded-full text-white/70 hover:text-white font-label-sm text-label-sm transition-colors"
+                data-path="scamlens-uk"
+                href="#"
+              >
+                UK
+              </a>
+            </nav>
+          </div>
+        </div>
+      </header>
+      <main className="w-full pt-20 bg-background">
+        <div className="flex flex-col w-full font-body-md text-on-surface antialiased bg-[#F7F8FC]">
+          {/* HERO SECTION WITH NOC-NAVY ATMOSPHERE */}
+          <section className="relative w-full overflow-hidden bg-gradient-to-b from-[#0F172A] via-[#1E1B4B] to-[#312E81] text-white pt-12 pb-32">
+            {/* Diffuse Ambient Glow Blobs */}
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[850px] h-[340px] bg-primary/20 blur-[110px] pointer-events-none rounded-full"></div>
+            <div className="absolute -top-16 left-1/4 w-[420px] h-[280px] bg-primary-container/25 blur-[90px] pointer-events-none rounded-full"></div>
+            <div className="relative max-w-[1200px] mx-auto px-margin text-center">
+              {/* Reassurance Chips */}
+              <div className="flex flex-wrap items-center justify-center gap-space-sm mb-6">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 text-label-sm font-label-sm shadow-sm">
+                  <span className="material-symbols-outlined text-emerald-400 text-[18px]">
+                    check_circle
+                  </span>
+                  No account needed
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 text-label-sm font-label-sm shadow-sm">
+                  <span className="material-symbols-outlined text-emerald-400 text-[18px]">
+                    check_circle
+                  </span>
+                  Screenshots are not stored
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 text-label-sm font-label-sm shadow-sm">
+                  <span className="material-symbols-outlined text-emerald-400 text-[18px]">
+                    check_circle
+                  </span>
+                  Free to use
+                </span>
+              </div>
+              {/* Main Headline */}
+              <h1 className="font-headline-xl text-headline-xl text-white font-bold tracking-tight max-w-4xl mx-auto leading-tight">
+                Got a message that feels off? Check it in seconds.
+              </h1>
+              {/* Friendly Subtext */}
+              <p className="font-body-lg text-body-lg text-slate-200 max-w-2xl mx-auto mt-4 leading-relaxed font-normal">
+                Upload a screenshot. AI reads it, strict rules verify it, and
+                you get a risk score, the red flags and what to do next.
+              </p>
+            </div>
+          </section>
+          {/* UPLOAD & SCANNING WORKSPACE */}
+          <section className="relative w-full max-w-[1200px] mx-auto px-margin -mt-20 z-10">
+            <div className="max-w-[760px] mx-auto">
+              {/* Main Surface Container Card */}
+              <div className="bg-surface-container-lowest rounded-[20px] p-8 shadow-[0_20px_40px_-15px_rgba(15,23,42,0.12)]">
+{!isScanning ? (
+                  <>
+                    {/* STATE 1: READY / DEFAULT */}
+                    <input
+                      ref={fileInputRef}
+                      className="hidden"
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleFileChange}
+                    />
+                    <div className="flex flex-col gap-6" id="view-ready">
+                  <div
+                    className="border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/40 rounded-xl p-8 text-center flex flex-col items-center justify-center cursor-pointer transition-colors group"
+                    onClick={() => fileInputRef.current?.click()}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={handleDrop}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Upload screenshots"
+                  >
+                    <div className="w-14 h-14 rounded-full bg-indigo-100 flex items-center justify-center text-primary-container mb-3 transition-transform group-hover:scale-105">
+                      <span className="material-symbols-outlined text-[30px]">
+                        cloud_upload
+                      </span>
+                    </div>
+                    <div className="text-[17px] font-semibold text-[#0F172A]">
+                      {selectedFiles.length > 0
+                        ? `${selectedFiles.length} ${selectedFiles.length === 1 ? "screenshot" : "screenshots"} selected`
+                        : "Drag screenshots here or click to browse"}
+                    </div>
+                    <div className="text-[13px] text-[#475569] mt-1 font-normal" aria-live="polite">
+                      {fileError ??
+                        (selectedFiles.length > 0
+                          ? "Ready to analyze together as one conversation"
+                          : "PNG, JPG or WebP, up to 6 screenshots (250 MB each)")}
+                    </div>
+                    {selectedFiles.length > 0 ? (
+                      <div
+                        className="mt-4 flex flex-wrap items-center justify-center gap-2.5"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {thumbnailUrls.map((thumbUrl, index) => (
+                          <div key={`${selectedFiles[index]?.name}-${index}`} className="relative group/thumb">
+                            <img
+                              src={thumbUrl}
+                              alt={`Selected screenshot ${index + 1}`}
+                              className="h-16 w-16 object-cover rounded-lg border border-indigo-200 bg-white shadow-xs"
+                            />
+                            <button
+                              type="button"
+                              aria-label={`Remove screenshot ${index + 1}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                removeSelectedFile(index);
+                              }}
+                              className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shadow hover:bg-[#E11D48] transition-colors"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                        {selectedFiles.length < MAX_FILES ? (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              fileInputRef.current?.click();
+                            }}
+                            className="h-16 px-3 rounded-lg border border-dashed border-indigo-300 bg-white/80 hover:bg-white text-xs font-semibold text-[#4F46E5] flex items-center justify-center transition-colors"
+                          >
+                            + Add more
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <div className="inline-flex items-center gap-1.5 text-slate-500 text-xs mt-3 pt-2 border-t border-indigo-100/70">
+                      <span className="material-symbols-outlined text-[16px] text-slate-400">
+                        crop
+                      </span>
+                      <span>Tip: crop out anything private first, or press Ctrl+V to paste a screenshot.</span>
+                    </div>
+                  </div>
+                  {notAMessage && (
+                    <div
+                      className="rounded-xl bg-amber-50 border border-amber-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      role="status"
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="material-symbols-outlined text-amber-600 text-[22px] shrink-0 mt-0.5">
+                          info
+                        </span>
+                        <div>
+                          <div className="text-sm font-semibold text-[#0F172A]">
+                            That doesn&apos;t look like a message screenshot
+                          </div>
+                          <p className="text-xs text-[#475569] mt-0.5">
+                            Upload a screenshot of a text, chat, email, DM or payment request.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleTryExample}
+                        className="px-4 py-2 rounded-lg bg-white border border-amber-200 text-xs font-semibold text-[#4F46E5] hover:bg-indigo-50 transition-colors shrink-0"
+                      >
+                        Try an example
+                      </button>
+                    </div>
+                  )}
+                  <button type="button" onClick={handleAnalyze} className="w-full h-14 rounded-xl font-bold text-base bg-[#4F46E5] hover:bg-[#4338CA] text-white shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2">
+                    <span>
+                      {selectedFiles.length > 1
+                        ? `Analyze ${selectedFiles.length} screenshots`
+                        : "Analyze screenshot"}
+                    </span>
+                    <span className="material-symbols-outlined text-[20px]">
+                      arrow_forward
+                    </span>
+                  </button>
+                    </div>
+                  </>
+                ) : (
+                <div
+                  className="flex flex-col md:flex-row gap-6 items-center"
+                  id="view-scanning"
+                >
+                  {/* Screenshot Scan Frame with Laser */}
+                  <div className="relative w-full md:w-5/12 aspect-[4/5] max-h-[300px] rounded-xl overflow-hidden bg-slate-100 shadow-inner flex items-center justify-center">
+                    {thumbnailUrls[0] ? (
+                      <img
+                        src={thumbnailUrls[0]}
+                        alt="Uploaded screenshot preview"
+                        className="object-contain max-h-72 w-full rounded-xl"
+                      />
+                    ) : null}
+                    {selectedFiles.length > 1 ? (
+                      <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-semibold backdrop-blur-sm">
+                        1 of {selectedFiles.length} screenshots
+                      </span>
+                    ) : null}
+                    {/* Laser Scanning Beam */}
+                    <div className="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-[#4F46E5] to-transparent shadow-[0_0_12px_#4F46E5] animate-[scan_2.4s_ease-in-out_infinite]"></div>
+                  </div>
+                  {/* Step Progression Checklist */}
+                  <div className="w-full md:w-7/12 flex flex-col justify-center py-2">
+                    <div className="text-headline-sm font-headline-sm font-bold text-[#0F172A] mb-1">
+                      Scanning message...
+                    </div>
+                    <p className="text-body-sm font-body-sm text-[#475569] mb-6">
+                      Running verified security checks on links, tone and
+                      sender instructions.
+                    </p>
+                    <div className="flex flex-col gap-4">
+                      {/* Step 1: Done */}
+                      <div className="flex items-center gap-3">
+                        <div className="w-7 h-7 rounded-full bg-[#ECFDF5] text-[#059669] flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-[18px]">
+                            check
+                          </span>
+                        </div>
+                        <div className="flex flex-col">
+                          <span className="text-body-sm font-body-sm font-semibold text-[#0F172A]">
+                            Reading the text
+                          </span>
+                          <span className="text-xs text-[#475569]">
+                            OCR extraction complete
+                          </span>
+                        </div>
+                      </div>
+                      {/* Step 2: Active */}
+                      <div className="flex items-center gap-3">
+                        <div className="w-7 h-7 rounded-full bg-indigo-50 text-primary-container flex items-center justify-center shrink-0">
+                          <svg
+                            className="animate-spin w-4 h-4 text-primary-container"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              className="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                            ></circle>
+                            <path
+                              className="opacity-75"
+                              d="M4 12a8 8 0 018-8v8H4z"
+                              fill="currentColor"
+                            ></path>
+                          </svg>
+                        </div>
+                        <div className="flex flex-col">
+                          <span className="text-body-sm font-body-sm font-semibold text-[#0F172A]">
+                            Running rule checks
+                          </span>
+                          <span className="text-xs text-indigo-600 font-medium">
+                            Checking domain records and payment routing
+                          </span>
+                        </div>
+                      </div>
+                      {/* Step 3: Pending */}
+                      <div className="flex items-center gap-3 opacity-60">
+                        <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                          <div className="w-2 h-2 rounded-full bg-slate-400"></div>
+                        </div>
+                        <div className="flex flex-col">
+                          <span className="text-body-sm font-body-sm font-medium text-slate-700">
+                            Calculating risk
+                          </span>
+                          <span className="text-xs text-slate-400">
+                            Compiling clear next steps
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    {/* Cancel / Reset Action */}
+                    <button type="button" onClick={handleCancelScan} className="mt-6 text-left text-xs font-semibold text-primary hover:text-indigo-800 transition-colors flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">
+                        close
+                      </span>
+                      Cancel scan
+                    </button>
+                  </div>
+                </div>
+                )}
+              </div>
+            </div>
+          </section>
+          {/* HOW IT WORKS STRIP */}
+          <section className="w-full max-w-[1200px] mx-auto px-margin py-20">
+            <div className="text-center max-w-xl mx-auto mb-12">
+              <h2 className="font-headline-lg text-headline-lg font-bold text-[#0F172A]">
+                Simple, transparent verification
+              </h2>
+              <p className="font-body-md text-body-md text-[#475569] mt-2">
+                Every scan follows three clear, explainable stages so you can
+                understand the verdict.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Step 1 */}
+              <div className="bg-surface-container-lowest rounded-[20px] p-8 shadow-sm flex flex-col items-start">
+                <div className="w-12 h-12 rounded-xl bg-indigo-50 text-primary-container flex items-center justify-center mb-6">
+                  <span className="material-symbols-outlined text-[26px]">
+                    document_scanner
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-label-sm font-label-sm mb-3">
+                  Step 1
+                </div>
+                <h3 className="font-headline-sm text-headline-sm font-bold text-[#0F172A] mb-2">
+                  AI reads the screenshot
+                </h3>
+                <p className="font-body-md text-body-md text-[#475569] leading-relaxed">
+                  Pulls out links, payment details and pressure tactics.
+                </p>
+              </div>
+              {/* Step 2 */}
+              <div className="bg-surface-container-lowest rounded-[20px] p-8 shadow-sm flex flex-col items-start">
+                <div className="w-12 h-12 rounded-xl bg-indigo-50 text-primary-container flex items-center justify-center mb-6">
+                  <span className="material-symbols-outlined text-[26px]">
+                    fact_check
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-label-sm font-label-sm mb-3">
+                  Step 2
+                </div>
+                <h3 className="font-headline-sm text-headline-sm font-bold text-[#0F172A] mb-2">
+                  Rules verify it
+                </h3>
+                <p className="font-body-md text-body-md text-[#475569] leading-relaxed">
+                  Strict checks on domains, payments and fees.
+                </p>
+              </div>
+              {/* Step 3 */}
+              <div className="bg-surface-container-lowest rounded-[20px] p-8 shadow-sm flex flex-col items-start">
+                <div className="w-12 h-12 rounded-xl bg-indigo-50 text-primary-container flex items-center justify-center mb-6">
+                  <span className="material-symbols-outlined text-[26px]">
+                    assignment_turned_in
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-label-sm font-label-sm mb-3">
+                  Step 3
+                </div>
+                <h3 className="font-headline-sm text-headline-sm font-bold text-[#0F172A] mb-2">
+                  You get a plan
+                </h3>
+                <p className="font-body-md text-body-md text-[#475569] leading-relaxed">
+                  A risk score, red flags and what to do next.
+                </p>
+              </div>
+            </div>
+          </section>
+          {/* DEMO EXAMPLES SECTION */}
+          <section id="examples" className="w-full max-w-[1200px] mx-auto px-margin pb-24">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 pb-4 border-b border-[#E6E8F0]">
+              <div>
+                <h2 className="font-headline-lg text-headline-lg font-bold text-[#0F172A]">
+                  No screenshot handy? Try an example
+                </h2>
+                <p className="font-body-md text-body-md text-[#475569] mt-1">
+                  One click. All messages are made up.
+                </p>
+              </div>
+              <span className="text-xs text-slate-400 mt-2 sm:mt-0 font-medium">
+                Updated with current scam trends
+              </span>
+            </div>
+            {/* 6 Interactive Demo Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {/* Card 1: Family Impersonation */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        chat
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFFBEB] text-[#D97706]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>
+                      Family impersonation
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    Hi Mum, New Number
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    Someone claiming to be your child asks for a quick payment
+                    from an unknown number.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=hi-mum-new-number"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+              {/* Card 2: Fake DHL */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-rose-50 text-[#E11D48] flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        package_2
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFF1F2] text-[#E11D48]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]"></span>
+                      Phishing
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    Fake DHL Customs Link SMS
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    A text says your parcel is held and asks for a small fee
+                    through a suspicious link.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=fake-dhl-customs-link-sms"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+              {/* Card 3: Internship Fee */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-rose-50 text-[#E11D48] flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        work
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFF1F2] text-[#E11D48]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]"></span>
+                      Job scam
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    Remote Internship Equipment Fee
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    A recruiter offers a role, then asks for a &apos;refundable&apos;
+                    equipment deposit.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=remote-internship-equipment-fee"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+              {/* Card 4: UPI Collect */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-rose-50 text-[#E11D48] flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        account_balance_wallet
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFF1F2] text-[#E11D48]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]"></span>
+                      Payment fraud
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    UPI Collect Request Trap
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    A &apos;buyer&apos; sends a request that takes money out of your
+                    account instead of paying you.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=upi-collect-request-trap"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+              {/* Card 5: PayPal Upgrade */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        receipt_long
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFFBEB] text-[#D97706]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>
+                      Advance fee
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    PayPal Business Upgrade Scam
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    A fake notice says you must send a fee to release a payment.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=paypal-business-upgrade-scam"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+              {/* Card 6: Telegram Crypto */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-rose-50 text-[#E11D48] flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        trending_up
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFF1F2] text-[#E11D48]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]"></span>
+                      Investment scam
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    Telegram Guaranteed Crypto Return
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    A channel promises fixed daily returns on a small deposit.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=telegram-guaranteed-crypto-return"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+              {/* Card 7: Video Call / Digital Arrest Scam */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-rose-50 text-[#E11D48] flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        videocam
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFF1F2] text-[#E11D48]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]"></span>
+                      Digital arrest
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    Fake Police / Digital Arrest Video Call
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    Fake CBI or police officers keep you on a WhatsApp video call and demand money to clear a parcel threat.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=video-call-scam"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+            </div>
+            {/* Legitimate Baseline Anchor Link */}
+            <div className="mt-12 text-center">
+              <a
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white shadow-sm hover:shadow text-sm font-semibold text-[#0F172A] transition-all hover:bg-slate-50"
+                href="/results?example=genuine-bank-alert"
+              >
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#ECFDF5] text-[#059669]">
+                  <span className="material-symbols-outlined text-[14px]">
+                    shield
+                  </span>
+                </span>
+                <span>Not everything is a scam. See a genuine bank alert</span>
+                <span className="material-symbols-outlined text-[16px] text-slate-400">
+                  arrow_forward
+                </span>
+              </a>
+            </div>
+          </section>
+        </div>
+        <style>{`
+          @keyframes scan {
+            0% { top: 4%; opacity: 0.8; }
+            50% { top: 92%; opacity: 1; }
+            100% { top: 4%; opacity: 0.8; }
+          }
+        `}</style>
+      </main>
+      <footer className="w-full bg-surface-container-lowest border-t border-outline-variant/30 py-space-md">
+        <div className="w-full max-w-[1440px] mx-auto px-margin flex flex-col sm:flex-row items-center gap-space-xs font-body-sm text-body-sm text-secondary justify-center">
+          <div className="text-center">
+            ScamLens gives guidance, not legal or financial advice.
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

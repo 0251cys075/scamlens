@@ -1,0 +1,1361 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-30T11:34:45.575Z",
+  "stats": {
+    "totalRowsScanned": 29572,
+    "scamRows": 18667,
+    "safeRows": 10905,
+    "domainsCount": 350,
+    "phrasesCount": 140
+  },
+  "scamDomains": [
+    "id-check-prize.example",
+    "support-claim.test",
+    "claim-help-center.example",
+    "rewards-prize.test",
+    "track-delivery-confirm.example",
+    "id-check-support.test",
+    "track-delivery-wallet-recover.invalid",
+    "alert-verify.example",
+    "billing-wallet-recover.invalid",
+    "track-delivery-customer-portal.example",
+    "support-confirm.test",
+    "wallet-recover-alert.test",
+    "id-check-help-center.invalid",
+    "claim-support.test",
+    "prize-help-center.example",
+    "help-center-track-delivery.test",
+    "customer-portal-wallet-recover.test",
+    "secure-track-delivery.example",
+    "support-alert.test",
+    "update-wallet-recover.example",
+    "track-delivery-account.test",
+    "myservice-verify.test",
+    "wallet-recover-verify.example",
+    "customer-portal-support.test",
+    "update-prize.example",
+    "claim-prize.test",
+    "confirm-account.invalid",
+    "verify-prize.test",
+    "customer-portal-track-delivery.test",
+    "secure-id-check.test",
+    "update-support.test",
+    "secure-customer-portal.example",
+    "wallet-recover-myservice.test",
+    "id-check-confirm.invalid",
+    "confirm-customer-portal.test",
+    "wallet-recover-confirm.invalid",
+    "confirm-secure.test",
+    "wallet-recover-myservice.invalid",
+    "confirm-alert.example",
+    "rewards-support.test",
+    "verify-help-center.invalid",
+    "support-account.test",
+    "confirm-myservice.invalid",
+    "myservice-prize.invalid",
+    "verify-customer-portal.test",
+    "wallet-recover-customer-portal.example",
+    "wallet-recover-rewards.invalid",
+    "help-center-confirm.invalid",
+    "prize-account.example",
+    "support-id-check.invalid",
+    "claim-account.example",
+    "update-id-check.invalid",
+    "rewards-alert.test",
+    "billing-rewards.example",
+    "support-secure.example",
+    "alert-rewards.invalid",
+    "account-alert.test",
+    "rewards-confirm.example",
+    "help-center-prize.invalid",
+    "verify-alert.test",
+    "id-check-billing.invalid",
+    "account-customer-portal.example",
+    "claim-myservice.example",
+    "support-update.example",
+    "alert-prize.invalid",
+    "billing-help-center.invalid",
+    "customer-portal-update.invalid",
+    "myservice-secure.test",
+    "alert-customer-portal.example",
+    "help-center-prize.example",
+    "myservice-account.invalid",
+    "wallet-recover-billing.example",
+    "verify-secure.invalid",
+    "customer-portal-confirm.example",
+    "myservice-track-delivery.invalid",
+    "billing-wallet-recover.example",
+    "myservice-support.test",
+    "claim-track-delivery.example",
+    "prize-wallet-recover.test",
+    "account-prize.invalid",
+    "verify-help-center.test",
+    "billing-rewards.test",
+    "support-secure.test",
+    "billing-customer-portal.example",
+    "help-center-claim.example",
+    "id-check-customer-portal.test",
+    "update-alert.test",
+    "verify-id-check.invalid",
+    "prize-alert.example",
+    "secure-wallet-recover.example",
+    "id-check-wallet-recover.test",
+    "account-verify.example",
+    "rewards-support.example",
+    "rewards-confirm.test",
+    "track-delivery-account.invalid",
+    "claim-billing.invalid",
+    "claim-id-check.example",
+    "verify-prize.invalid",
+    "claim-rewards.test",
+    "rewards-wallet-recover.example",
+    "alert-help-center.test",
+    "secure-wallet-recover.invalid",
+    "support-customer-portal.example",
+    "prize-billing.test",
+    "customer-portal-billing.invalid",
+    "id-check-confirm.example",
+    "secure-customer-portal.invalid",
+    "track-delivery-wallet-recover.example",
+    "confirm-customer-portal.example",
+    "update-help-center.test",
+    "help-center-alert.test",
+    "prize-track-delivery.invalid",
+    "alert-id-check.test",
+    "prize-wallet-recover.invalid",
+    "track-delivery-billing.test",
+    "confirm-myservice.test",
+    "secure-myservice.invalid",
+    "support-track-delivery.invalid",
+    "customer-portal-account.invalid",
+    "billing-rewards.invalid",
+    "myservice-verify.invalid",
+    "secure-account.test",
+    "update-claim.invalid",
+    "secure-confirm.invalid",
+    "confirm-billing.example",
+    "support-claim.invalid",
+    "verify-update.test",
+    "prize-update.test",
+    "prize-verify.test",
+    "verify-rewards.example",
+    "rewards-billing.example",
+    "account-id-check.test",
+    "myservice-alert.test",
+    "account-billing.invalid",
+    "id-check-verify.invalid",
+    "rewards-claim.example",
+    "verify-update.example",
+    "track-delivery-help-center.example",
+    "help-center-id-check.test",
+    "alert-update.example",
+    "verify-help-center.example",
+    "wallet-recover-update.example",
+    "support-verify.invalid",
+    "update-customer-portal.invalid",
+    "billing-account.test",
+    "rewards-update.test",
+    "update-prize.invalid",
+    "track-delivery-verify.example",
+    "prize-id-check.invalid",
+    "account-customer-portal.invalid",
+    "claim-track-delivery.test",
+    "alert-billing.example",
+    "prize-support.test",
+    "secure-help-center.example",
+    "secure-verify.example",
+    "confirm-secure.example",
+    "update-account.example",
+    "confirm-alert.invalid",
+    "help-center-wallet-recover.example",
+    "secure-claim.test",
+    "help-center-account.test",
+    "account-myservice.test",
+    "track-delivery-secure.test",
+    "myservice-prize.example",
+    "id-check-claim.example",
+    "customer-portal-account.test",
+    "customer-portal-secure.example",
+    "update-id-check.test",
+    "id-check-rewards.invalid",
+    "claim-wallet-recover.example",
+    "help-center-id-check.example",
+    "rewards-account.invalid",
+    "verify-support.invalid",
+    "help-center-verify.invalid",
+    "id-check-myservice.invalid",
+    "id-check-rewards.test",
+    "customer-portal-verify.invalid",
+    "prize-customer-portal.test",
+    "customer-portal-id-check.invalid",
+    "verify-prize.example",
+    "rewards-help-center.invalid",
+    "claim-alert.example",
+    "help-center-billing.example",
+    "prize-rewards.example",
+    "customer-portal-wallet-recover.invalid",
+    "confirm-support.invalid",
+    "support-claim.example",
+    "support-myservice.example",
+    "wallet-recover-prize.example",
+    "track-delivery-account.example",
+    "help-center-secure.test",
+    "account-confirm.example",
+    "alert-support.test",
+    "track-delivery-claim.example",
+    "customer-portal-rewards.test",
+    "track-delivery-prize.invalid",
+    "account-update.example",
+    "wallet-recover-rewards.example",
+    "account-claim.test",
+    "prize-claim.invalid",
+    "billing-alert.test",
+    "claim-verify.example",
+    "verify-wallet-recover.test",
+    "help-center-myservice.invalid",
+    "id-check-verify.example",
+    "myservice-track-delivery.example",
+    "update-wallet-recover.invalid",
+    "verify-customer-portal.invalid",
+    "support-track-delivery.example",
+    "confirm-track-delivery.example",
+    "track-delivery-prize.test",
+    "id-check-account.example",
+    "verify-rewards.invalid",
+    "id-check-myservice.example",
+    "prize-account.invalid",
+    "billing-wallet-recover.test",
+    "rewards-claim.test",
+    "account-rewards.example",
+    "verify-customer-portal.example",
+    "wallet-recover-prize.test",
+    "customer-portal-claim.test",
+    "id-check-claim.invalid",
+    "support-myservice.invalid",
+    "rewards-customer-portal.invalid",
+    "help-center-customer-portal.example",
+    "myservice-secure.example",
+    "wallet-recover-track-delivery.example",
+    "claim-rewards.example",
+    "support-rewards.invalid",
+    "alert-customer-portal.invalid",
+    "claim-support.example",
+    "secure-update.test",
+    "update-verify.invalid",
+    "id-check-track-delivery.test",
+    "help-center-update.invalid",
+    "track-delivery-help-center.test",
+    "confirm-customer-portal.invalid",
+    "wallet-recover-claim.example",
+    "customer-portal-track-delivery.invalid",
+    "customer-portal-update.example",
+    "myservice-billing.invalid",
+    "update-track-delivery.test",
+    "help-center-update.test",
+    "id-check-alert.example",
+    "myservice-prize.test",
+    "wallet-recover-id-check.invalid",
+    "secure-alert.invalid",
+    "wallet-recover-id-check.example",
+    "prize-track-delivery.example",
+    "id-check-wallet-recover.invalid",
+    "customer-portal-claim.example",
+    "wallet-recover-prize.invalid",
+    "help-center-rewards.test",
+    "prize-id-check.example",
+    "claim-confirm.example",
+    "rewards-update.invalid",
+    "customer-portal-prize.example",
+    "claim-track-delivery.invalid",
+    "confirm-help-center.invalid",
+    "claim-update.test",
+    "track-delivery-confirm.invalid",
+    "verify-id-check.example",
+    "support-customer-portal.invalid",
+    "rewards-prize.invalid",
+    "billing-myservice.invalid",
+    "alert-wallet-recover.example",
+    "account-customer-portal.test",
+    "claim-confirm.test",
+    "secure-prize.invalid",
+    "claim-help-center.invalid",
+    "billing-track-delivery.example",
+    "track-delivery-confirm.test",
+    "account-verify.invalid",
+    "wallet-recover-alert.invalid",
+    "rewards-verify.example",
+    "help-center-rewards.invalid",
+    "wallet-recover-customer-portal.test",
+    "prize-confirm.test",
+    "alert-id-check.invalid",
+    "verify-billing.invalid",
+    "myservice-help-center.test",
+    "wallet-recover-verify.test",
+    "rewards-prize.example",
+    "billing-update.example",
+    "secure-id-check.invalid",
+    "customer-portal-claim.invalid",
+    "track-delivery-customer-portal.test",
+    "alert-myservice.example",
+    "billing-verify.example",
+    "id-check-claim.test",
+    "support-help-center.example",
+    "id-check-verify.test",
+    "prize-support.invalid",
+    "prize-customer-portal.invalid",
+    "track-delivery-myservice.test",
+    "rewards-billing.invalid",
+    "update-rewards.example",
+    "customer-portal-track-delivery.example",
+    "prize-verify.invalid",
+    "prize-secure.invalid",
+    "customer-portal-help-center.invalid",
+    "id-check-support.example",
+    "customer-portal-verify.example",
+    "myservice-id-check.test",
+    "rewards-myservice.example",
+    "confirm-account.test",
+    "alert-account.invalid",
+    "update-billing.invalid",
+    "secure-claim.invalid",
+    "claim-prize.invalid",
+    "customer-portal-alert.test",
+    "update-billing.example",
+    "account-track-delivery.invalid",
+    "track-delivery-support.example",
+    "myservice-customer-portal.test",
+    "update-prize.test",
+    "alert-wallet-recover.invalid",
+    "confirm-account.example",
+    "wallet-recover-update.test",
+    "myservice-update.test",
+    "id-check-customer-portal.invalid",
+    "alert-track-delivery.example",
+    "track-delivery-claim.test",
+    "update-id-check.example",
+    "update-account.invalid",
+    "track-delivery-verify.invalid",
+    "track-delivery-claim.invalid",
+    "customer-portal-secure.test",
+    "track-delivery-support.invalid",
+    "confirm-prize.example",
+    "verify-myservice.example",
+    "customer-portal-rewards.invalid",
+    "secure-rewards.invalid",
+    "customer-portal-billing.test",
+    "alert-secure.example",
+    "track-delivery-support.test",
+    "secure-support.invalid",
+    "account-wallet-recover.invalid",
+    "update-rewards.invalid",
+    "customer-portal-rewards.example",
+    "account-billing.test",
+    "id-check-update.test",
+    "rewards-help-center.test",
+    "rewards-myservice.test",
+    "track-delivery-alert.example",
+    "claim-secure.invalid",
+    "support-account.example",
+    "secure-update.example",
+    "account-help-center.example",
+    "support-alert.invalid"
+  ],
+  "suspiciousTlds": [
+    ".xyz",
+    ".top",
+    ".click",
+    ".link",
+    ".tk",
+    ".ml",
+    ".ga",
+    ".cf",
+    ".gq",
+    ".cfd",
+    ".shop",
+    ".vip",
+    ".cc",
+    ".icu"
+  ],
+  "highRiskPhrases": [
+    {
+      "phrase": "urgent action required",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account has been suspended",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account suspended",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "verify your account immediately",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "confirm your identity",
+      "category": "smishing",
+      "weight": 15,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "unusual sign-in activity",
+      "category": "smishing",
+      "weight": 15,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "claim your prize",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 155,
+      "safeHits": 0
+    },
+    {
+      "phrase": "you have won a",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 31,
+      "safeHits": 0
+    },
+    {
+      "phrase": "free entry",
+      "category": "smishing",
+      "weight": 15,
+      "scamHits": 16,
+      "safeHits": 0
+    },
+    {
+      "phrase": "win a guaranteed",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "call our customer service",
+      "category": "smishing",
+      "weight": 15,
+      "scamHits": 10,
+      "safeHits": 0
+    },
+    {
+      "phrase": "to claim",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 49,
+      "safeHits": 0
+    },
+    {
+      "phrase": "cash prize",
+      "category": "smishing",
+      "weight": 25,
+      "scamHits": 1,
+      "safeHits": 0
+    },
+    {
+      "phrase": "t&c's apply",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 9,
+      "safeHits": 0
+    },
+    {
+      "phrase": "150p/msg",
+      "category": "smishing",
+      "weight": 25,
+      "scamHits": 21,
+      "safeHits": 0
+    },
+    {
+      "phrase": "txt stop",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 15,
+      "safeHits": 0
+    },
+    {
+      "phrase": "reply stop",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 11,
+      "safeHits": 0
+    },
+    {
+      "phrase": "you have been selected",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 3,
+      "safeHits": 0
+    },
+    {
+      "phrase": "valid for 12 hours",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "urgent! you have won",
+      "category": "smishing",
+      "weight": 25,
+      "scamHits": 2,
+      "safeHits": 0
+    },
+    {
+      "phrase": "parcel is held",
+      "category": "delivery",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "customs clearance fee",
+      "category": "delivery",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "redelivery fee",
+      "category": "delivery",
+      "weight": 20,
+      "scamHits": 163,
+      "safeHits": 0
+    },
+    {
+      "phrase": "delivery attempt failed",
+      "category": "delivery",
+      "weight": 15,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "update your shipping address",
+      "category": "delivery",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "unable to deliver your package",
+      "category": "delivery",
+      "weight": 15,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "aadhaar parcel",
+      "category": "delivery",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "send to this account",
+      "category": "upi_bank",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "transfer to this account",
+      "category": "upi_bank",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "rbi verification account",
+      "category": "upi_bank",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "enter your upi pin",
+      "category": "upi_bank",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "upi pin",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "share the otp",
+      "category": "upi_bank",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "send the otp",
+      "category": "upi_bank",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "verification fee",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 227,
+      "safeHits": 0
+    },
+    {
+      "phrase": "refundable deposit",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 260,
+      "safeHits": 0
+    },
+    {
+      "phrase": "refundable fee",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "kyc verification",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account will be blocked",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "freeze your account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "digital arrest",
+      "category": "authority_coercion",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "cbi cyber cell",
+      "category": "authority_coercion",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "stay on this video call",
+      "category": "authority_coercion",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "stay on this call",
+      "category": "authority_coercion",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "arrest warrant",
+      "category": "authority_coercion",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "local police will arrest you",
+      "category": "authority_coercion",
+      "weight": 25,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "do not hang up",
+      "category": "authority_coercion",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "please don't call this number",
+      "category": "authority_coercion",
+      "weight": 20,
+      "scamHits": 298,
+      "safeHits": 0
+    },
+    {
+      "phrase": "don't tell anyone",
+      "category": "authority_coercion",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "legal action will be taken",
+      "category": "authority_coercion",
+      "weight": 20,
+      "scamHits": 0,
+      "safeHits": 0
+    },
+    {
+      "phrase": "verify your",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 1898,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account is",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 1735,
+      "safeHits": 0
+    },
+    {
+      "phrase": "is suspended",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 1735,
+      "safeHits": 0
+    },
+    {
+      "phrase": "before your account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 1735,
+      "safeHits": 0
+    },
+    {
+      "phrase": "your account is",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 1735,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account is suspended",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 1735,
+      "safeHits": 0
+    },
+    {
+      "phrase": "verify your identity",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 1513,
+      "safeHits": 0
+    },
+    {
+      "phrase": "to account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 1345,
+      "safeHits": 0
+    },
+    {
+      "phrase": "to verify",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 1216,
+      "safeHits": 0
+    },
+    {
+      "phrase": "deposit to",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 1199,
+      "safeHits": 0
+    },
+    {
+      "phrase": "your prize",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 1173,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee to",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 963,
+      "safeHits": 0
+    },
+    {
+      "phrase": "clearance fee",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 847,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee here",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 781,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee is",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 706,
+      "safeHits": 0
+    },
+    {
+      "phrase": "confirm your account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 663,
+      "safeHits": 0
+    },
+    {
+      "phrase": "vendor account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 663,
+      "safeHits": 0
+    },
+    {
+      "phrase": "on your account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 637,
+      "safeHits": 0
+    },
+    {
+      "phrase": "wallet to",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 608,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account active",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 598,
+      "safeHits": 0
+    },
+    {
+      "phrase": "keep your account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 598,
+      "safeHits": 0
+    },
+    {
+      "phrase": "your account active",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 598,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account active please",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 598,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account here",
+      "category": "upi_bank",
+      "weight": 15,
+      "scamHits": 592,
+      "safeHits": 1
+    },
+    {
+      "phrase": "your account here",
+      "category": "upi_bank",
+      "weight": 15,
+      "scamHits": 592,
+      "safeHits": 1
+    },
+    {
+      "phrase": "our claims",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "claims department",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "needs refundable",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "refundable handling",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "handling fee",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee before",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "can transfer",
+      "category": "upi_bank",
+      "weight": 15,
+      "scamHits": 576,
+      "safeHits": 1
+    },
+    {
+      "phrase": "transfer your",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "our claims department",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "claims department just",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "just needs refundable",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "needs refundable handling",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "refundable handling fee",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "handling fee before",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee before we",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "we can transfer",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "can transfer your",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "transfer your prize",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "clearance fee to",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee to account",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "release your prize",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "to verify your",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 576,
+      "safeHits": 0
+    },
+    {
+      "phrase": "verify using",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 571,
+      "safeHits": 0
+    },
+    {
+      "phrase": "in to verify",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 571,
+      "safeHits": 0
+    },
+    {
+      "phrase": "to verify using",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 571,
+      "safeHits": 0
+    },
+    {
+      "phrase": "verify using your",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 571,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account will",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 555,
+      "safeHits": 0
+    },
+    {
+      "phrase": "be suspended",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 555,
+      "safeHits": 0
+    },
+    {
+      "phrase": "your account will",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 555,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account will be",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 555,
+      "safeHits": 0
+    },
+    {
+      "phrase": "will be suspended",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 555,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee here and",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 543,
+      "safeHits": 0
+    },
+    {
+      "phrase": "processing clearance fee",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 543,
+      "safeHits": 0
+    },
+    {
+      "phrase": "clearance fee is",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 543,
+      "safeHits": 0
+    },
+    {
+      "phrase": "fee is required",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 543,
+      "safeHits": 0
+    },
+    {
+      "phrase": "urgent need",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 534,
+      "safeHits": 0
+    },
+    {
+      "phrase": "urgent need this",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 534,
+      "safeHits": 0
+    },
+    {
+      "phrase": "confidential transfer",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 529,
+      "safeHits": 0
+    },
+    {
+      "phrase": "transfer handled",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 529,
+      "safeHits": 0
+    },
+    {
+      "phrase": "need confidential transfer",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 529,
+      "safeHits": 0
+    },
+    {
+      "phrase": "confidential transfer handled",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 529,
+      "safeHits": 0
+    },
+    {
+      "phrase": "transfer handled before",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 529,
+      "safeHits": 0
+    },
+    {
+      "phrase": "your wallet",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 523,
+      "safeHits": 0
+    },
+    {
+      "phrase": "the transfer",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 511,
+      "safeHits": 0
+    },
+    {
+      "phrase": "transfer to",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 511,
+      "safeHits": 0
+    },
+    {
+      "phrase": "send the transfer",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 511,
+      "safeHits": 0
+    },
+    {
+      "phrase": "the transfer to",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 511,
+      "safeHits": 0
+    },
+    {
+      "phrase": "an urgent",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 510,
+      "safeHits": 0
+    },
+    {
+      "phrase": "urgent wire",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 505,
+      "safeHits": 0
+    },
+    {
+      "phrase": "process an urgent",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 505,
+      "safeHits": 0
+    },
+    {
+      "phrase": "an urgent wire",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 505,
+      "safeHits": 0
+    },
+    {
+      "phrase": "urgent wire can't",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 505,
+      "safeHits": 0
+    },
+    {
+      "phrase": "please deposit",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "deposit it",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "after keeping",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "keeping your",
+      "category": "upi_bank",
+      "weight": 15,
+      "scamHits": 500,
+      "safeHits": 1
+    },
+    {
+      "phrase": "your fee",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "please deposit it",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "deposit it and",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "vendor after keeping",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "after keeping your",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "keeping your fee",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 500,
+      "safeHits": 0
+    },
+    {
+      "phrase": "you verify",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 499,
+      "safeHits": 0
+    },
+    {
+      "phrase": "account being",
+      "category": "upi_bank",
+      "weight": 20,
+      "scamHits": 499,
+      "safeHits": 0
+    },
+    {
+      "phrase": "wasn't you verify",
+      "category": "smishing",
+      "weight": 20,
+      "scamHits": 499,
+      "safeHits": 0
+    }
+  ]
+}
