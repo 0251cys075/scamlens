@@ -8,7 +8,7 @@ import type {
 } from "./types";
 import { SCORING_WEIGHTS } from "./scoringConfig";
 import { evaluateKaggleThreatIntel, evaluateQrPayloads } from "./checks";
-import { parseQrPayload } from "./paymentParsers";
+import { buildStandaloneQrSummary, parseQrPayload } from "./paymentParsers";
 import type { ParsedQr } from "./paymentParsers";
 
 export interface RawAnalysisResponse {
@@ -20,6 +20,9 @@ export interface RawAnalysisResponse {
   ocr_text?: string;
   user_expects_to_receive_money?: boolean;
   qrPayloads?: string[];
+  isStandaloneQr?: boolean;
+  headline?: string;
+  summary?: string;
   entities?: {
     urls?: string[];
     phone_numbers?: string[];
@@ -399,11 +402,18 @@ export function scoreAnalysis(
   const qrResults: Array<{ raw: string; parsed: ParsedQr }> = qrPayloadsRaw
     .slice(0, 5)
     .map((payload) => ({ raw: payload, parsed: parseQrPayload(payload) }));
+  const meaningfulOcr = (raw.ocr_text ?? "")
+    .replace(/---\s*Screenshot\s*\d+\s*---/g, "")
+    .trim();
+  const isStandaloneQr = Boolean(
+    raw.isStandaloneQr ?? (qrResults.length > 0 && meaningfulOcr.length < 8),
+  );
   if (qrResults.length > 0) {
     const qrCheck = evaluateQrPayloads({
       qrPayloads: qrPayloadsRaw,
       userExpectsToReceiveMoney: raw.user_expects_to_receive_money ?? false,
       claimedBrand: entities.claimed_brand,
+      isStandaloneQr,
     });
     if (qrCheck) registerCheck(qrCheck);
   }
@@ -437,21 +447,34 @@ export function scoreAnalysis(
     riskLabel = "Suspicious";
   }
 
+  const standaloneQrCopy =
+    isStandaloneQr && qrResults.length > 0
+      ? buildStandaloneQrSummary(qrResults.map((r) => r.parsed))
+      : null;
+
   const headline =
-    riskLabel === "Safe"
-      ? "This message looks safe."
-      : riskLabel === "Suspicious"
-        ? "Check before you reply."
-        : scamKind === "video_call_scam"
-          ? "Hang up immediately — police and courts never conduct 'digital arrests' over video calls."
-          : "Do not send any money.";
+    typeof raw.headline === "string" && raw.headline.trim().length > 0
+      ? raw.headline.trim()
+      : standaloneQrCopy
+        ? standaloneQrCopy.headline
+        : riskLabel === "Safe"
+          ? "This message looks safe."
+          : riskLabel === "Suspicious"
+            ? "Check before you reply."
+            : scamKind === "video_call_scam"
+              ? "Hang up immediately — police and courts never conduct 'digital arrests' over video calls."
+              : "Do not send any money.";
 
   const summary =
-    riskLabel === "Safe"
-      ? "No strong scam indicators were found in this message. Still verify through an official channel if anything feels unexpected."
-      : tactics.length > 0
-        ? `Detected ${tactics.length} ${tactics.length === 1 ? "warning sign" : "warning signs"} matching ${scamKind.replace(/_/g, " ")} patterns.`
-        : "Some risk signals were detected in this message. Verify the sender independently before acting.";
+    typeof raw.summary === "string" && raw.summary.trim().length > 0
+      ? raw.summary.trim()
+      : standaloneQrCopy
+        ? standaloneQrCopy.summary
+        : riskLabel === "Safe"
+          ? "No strong scam indicators were found in this message. Still verify through an official channel if anything feels unexpected."
+          : tactics.length > 0
+            ? `Detected ${tactics.length} ${tactics.length === 1 ? "warning sign" : "warning signs"} matching ${scamKind.replace(/_/g, " ")} patterns.`
+            : "Some risk signals were detected in this message. Verify the sender independently before acting.";
 
   const verificationQuestion =
     (scamKind === "impersonation" || scamKind === "video_call_scam") &&

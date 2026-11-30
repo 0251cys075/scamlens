@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { GEMINI_API_KEY } from "@/lib/config";
-import { parseQrPayload } from "@/lib/paymentParsers";
+import { buildStandaloneQrSummary, parseQrPayload } from "@/lib/paymentParsers";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
@@ -45,6 +45,27 @@ type AnalysisInput = z.infer<typeof AnalysisSchema>;
 export const POST = async (request: Request) => {
   try {
     const data = await request.formData();
+
+    // Parse client-decoded QR payloads safely at the top (max 5 items, max 2KB each; never fetch URLs)
+    let qrPayloads: string[] = [];
+    try {
+      const rawQr = String(data.get("qrPayloads") || "[]");
+      const parsedQrArr = JSON.parse(rawQr);
+      if (Array.isArray(parsedQrArr)) {
+        qrPayloads = parsedQrArr
+          .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+          .slice(0, 5)
+          .map((item) => item.slice(0, 2048));
+      }
+    } catch {
+      qrPayloads = [];
+    }
+    const hasValidQr = Array.isArray(qrPayloads) && qrPayloads.length > 0;
+    const qrResults = qrPayloads.map((raw) => ({
+      raw,
+      parsed: parseQrPayload(raw),
+    }));
+
     const uploadedFiles = data
       .getAll("images")
       .filter((f): f is File => f instanceof File && f.size > 0);
@@ -121,7 +142,8 @@ export const POST = async (request: Request) => {
       
       RULES:
       1. First, determine if the image is a scannable communication screenshot (text/sms/email/chat/DM/payment request OR a video call screenshot from WhatsApp, FaceTime, Skype, Zoom, etc. showing caller info, uniforms/backdrops, digital arrest warnings, or accompanying chat threats). Video call screenshots ARE valid messages (set is_message: true and image_type: "video_call_screenshot").
-      2. Only if it is NOT a message or video call screenshot (e.g., a random landscape photo, selfie with no call UI/text, meme with no threat/scam context), set is_message to false and image_type to "not_a_message",
+      2. If decoded QR payloads are provided, ALWAYS set is_message: true even if the image is only a standalone QR code with no surrounding chat text.
+      3. Only if it is NOT a message, QR code, or video call screenshot (e.g., a random landscape photo, selfie with no call UI/text, meme with no threat/scam context), set is_message to false and image_type to "not_a_message",
          confidence to a low value, and visible_text_found to false.
          Quote the exact text visible: "This doesn't look like a message screenshot. 
          Upload a screenshot of a text, chat, email, DM or payment request."
@@ -217,25 +239,6 @@ export const POST = async (request: Request) => {
       });
     }
 
-    // Parse client-decoded QR payloads safely (max 5 items, max 2KB each; never fetch URLs)
-    let qrPayloads: string[] = [];
-    try {
-      const rawQr = String(data.get("qrPayloads") || "[]");
-      const parsedQrArr = JSON.parse(rawQr);
-      if (Array.isArray(parsedQrArr)) {
-        qrPayloads = parsedQrArr
-          .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-          .slice(0, 5)
-          .map((item) => item.slice(0, 2048));
-      }
-    } catch {
-      qrPayloads = [];
-    }
-    const qrResults = qrPayloads.map((raw) => ({
-      raw,
-      parsed: parseQrPayload(raw),
-    }));
-
     function parseModelJsonResponse(
       rawText: string,
       attachedOcrText?: string
@@ -253,13 +256,18 @@ export const POST = async (request: Request) => {
           : stripped;
 
       const jsonObj = JSON.parse(jsonSlice);
-      if (jsonObj?.is_message === false || jsonObj?.image_type === "not_a_message") {
+      if (!hasValidQr && (jsonObj?.is_message === false || jsonObj?.image_type === "not_a_message")) {
         return NextResponse.json({ error: "not_a_message" }, { status: 422 });
       }
 
       // Normalize optional alias keys cleanly into AnalysisSchema shape
       const normalizedObj = {
         ...jsonObj,
+        is_message: hasValidQr ? true : jsonObj?.is_message,
+        image_type:
+          hasValidQr && jsonObj?.image_type === "not_a_message"
+            ? "payment_request"
+            : jsonObj?.image_type,
         scam_kind: jsonObj?.scam_kind ?? jsonObj?.scam_type,
         entities: {
           ...(jsonObj?.entities ?? {}),
@@ -269,14 +277,21 @@ export const POST = async (request: Request) => {
       };
 
       const parsed = AnalysisSchema.parse(normalizedObj);
-      if (parsed.is_message === false || parsed.image_type === "not_a_message") {
+      if (!hasValidQr && (parsed.is_message === false || parsed.image_type === "not_a_message")) {
         return NextResponse.json({ error: "not_a_message" }, { status: 422 });
       }
 
+      const isStandaloneQr = hasValidQr && meaningfulOcrText.length < 8;
+      const standaloneCopy = isStandaloneQr
+        ? buildStandaloneQrSummary(qrResults.map((r) => r.parsed))
+        : null;
+
       return NextResponse.json({
         ...parsed,
+        ...(hasValidQr ? { is_message: true } : {}),
         ...(attachedOcrText ? { ocr_text: attachedOcrText } : {}),
-        ...(qrPayloads.length > 0 ? { qrPayloads, qrResults } : {}),
+        ...(hasValidQr ? { qrPayloads, qrResults, isStandaloneQr } : {}),
+        ...(standaloneCopy ? standaloneCopy : {}),
       });
     }
 
@@ -284,6 +299,9 @@ export const POST = async (request: Request) => {
     const meaningfulOcrText = ocrText
       .replace(/---\s*Screenshot\s*\d+\s*---/g, "")
       .trim();
+    const qrContextNote = hasValidQr
+      ? `\n\nDecoded QR payloads found in the uploaded image(s):\n${qrPayloads.map((p, i) => `${i + 1}. ${p}`).join("\n")}`
+      : "";
 
     const jsonSchemaPrompt = `You are ScamLens AI. ${systemInstruction}
 
@@ -330,7 +348,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
                     ...imageUrlParts,
                     {
                       type: "text",
-                      text: "Analyze all provided screenshots together as one continuous conversation/thread and return the JSON.",
+                      text: `Analyze all provided screenshots together as one continuous conversation/thread and return the JSON.${qrContextNote}`,
                     },
                   ],
                 },
@@ -353,8 +371,8 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
         console.warn("[analyze] Ollama Vision failed, checking Ollama text fallback:", err?.message ?? err);
       }
 
-      // 1B: Ollama Text models if OCR extracted meaningful text
-      if (meaningfulOcrText.length >= 8) {
+      // 1B: Ollama Text models if OCR extracted meaningful text or QR payloads exist
+      if (meaningfulOcrText.length >= 8 || hasValidQr) {
         const ollamaTextModels = ["deepseek-v4.1-flash", "qwen3.5:397b"];
         for (const textModel of ollamaTextModels) {
           try {
@@ -373,7 +391,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
                     { role: "system", content: jsonSchemaPrompt },
                     {
                       role: "user",
-                      content: `Here is the extracted text from the screenshot:\n\n${ocrText}`,
+                      content: `Here is the extracted text from the screenshot:\n\n${ocrText || "(No surrounding chat text — standalone QR code image)"}${qrContextNote}`,
                     },
                   ],
                 }),
@@ -397,9 +415,9 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
       }
     }
 
-    // ── 2. Fallback: Groq Text via OCR ───────────────────────────────────────
-    if (meaningfulOcrText.length < 8 && qrPayloads.length === 0) {
-      console.warn(`[analyze] Providers failed and OCR text too short (${meaningfulOcrText.length} chars), returning 422 not_a_message.`);
+    // ── 2. Fallback: Groq Text via OCR / QR ──────────────────────────────────
+    if (meaningfulOcrText.length < 8 && !hasValidQr) {
+      console.warn(`[analyze] Providers failed and OCR text too short (${meaningfulOcrText.length} chars) with no QR, returning 422 not_a_message.`);
       return NextResponse.json({ error: "not_a_message" }, { status: 422 });
     }
 
@@ -424,7 +442,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
                   { role: "system", content: jsonSchemaPrompt },
                   {
                     role: "user",
-                    content: `Here is the extracted text from the screenshot:\n\n${ocrText}`,
+                    content: `Here is the extracted text from the screenshot:\n\n${ocrText || "(No surrounding chat text — standalone QR code image)"}${qrContextNote}`,
                   },
                 ],
               }),
@@ -456,7 +474,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
           const geminiRes = await withTimeout(
             ai.models.generateContent({
               model,
-              contents: [{ text: systemInstruction }, ...contents],
+              contents: [{ text: `${systemInstruction}${qrContextNote}` }, ...contents],
               config: {
                 maxOutputTokens: 1024,
                 temperature: 0.0,
@@ -475,6 +493,54 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
           console.warn(`[analyze] ${model} failed (${err?.message ?? err}), trying next model…`);
         }
       }
+    }
+
+    if (hasValidQr) {
+      const isStandaloneQr = meaningfulOcrText.length < 8;
+      const standaloneCopy = buildStandaloneQrSummary(
+        qrResults.map((r) => r.parsed)
+      );
+      return NextResponse.json({
+        is_message: true,
+        image_type: "payment_request",
+        confidence: 0.75,
+        visible_text_found: false,
+        scam_kind: "payment_fraud",
+        kill_chain_stage: "5_payment",
+        entities: {
+          urls: qrResults
+            .filter((r) => r.parsed.kind === "url")
+            .map((r) => r.parsed.fields.url)
+            .filter(Boolean),
+          phone_numbers: [],
+          payment_handles: qrResults
+            .map((r) => r.parsed.fields.pa)
+            .filter(Boolean),
+          social_handles: [],
+          claimed_brand: "",
+          payment_requested: qrResults.some(
+            (r) =>
+              r.parsed.kind === "upi_pay" ||
+              r.parsed.kind === "upi_mandate" ||
+              r.parsed.kind === "emvco" ||
+              r.parsed.kind === "crypto"
+          ),
+          amount: null,
+          currency: "",
+          sender_email: "",
+        },
+        tactics: [],
+        next_step_prediction:
+          "Scanning this QR code will open the encoded payment or link destination directly on your device.",
+        next_message_preview: "",
+        verification_question: null,
+        user_expects_to_receive_money: false,
+        ...(ocrText ? { ocr_text: ocrText } : {}),
+        qrPayloads,
+        qrResults,
+        isStandaloneQr,
+        ...standaloneCopy,
+      });
     }
 
     return NextResponse.json(

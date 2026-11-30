@@ -237,3 +237,76 @@ export function parseQrPayload(raw: string): ParsedQr {
 
   return { kind: "unknown", fields: { raw: trimmed }, warnings: [] };
 }
+
+/**
+ * Returns a human-friendly payee label from a ParsedQr if available.
+ */
+export function getQrPayeeLabel(parsed: ParsedQr): string {
+  return (
+    parsed.fields["pn"] ||
+    parsed.fields["pa"] ||
+    parsed.fields["merchant_name"] ||
+    parsed.fields["address"] ||
+    parsed.fields["host"] ||
+    "an external account"
+  );
+}
+
+/**
+ * Builds a default headline and summary for standalone QR images (no surrounding chat text).
+ */
+export function buildStandaloneQrSummary(parsedQrs: ParsedQr[]): {
+  headline: string;
+  summary: string;
+} {
+  const primary = parsedQrs[0];
+  if (!primary) {
+    return {
+      headline: "QR code detected — verify before acting.",
+      summary:
+        "No surrounding message text was found. Verify the source of this QR code before scanning or paying.",
+    };
+  }
+
+  const payee = getQrPayeeLabel(primary);
+
+  if (primary.kind === "upi_mandate") {
+    return {
+      headline: "UPI Mandate QR — authorizes recurring debits",
+      summary: `This QR sets up a recurring UPI auto-debit mandate to ${payee}. Never scan it if someone promised you a refund, prize, or payment.`,
+    };
+  }
+
+  if (primary.kind === "upi_pay" || primary.kind === "emvco") {
+    return {
+      headline: "Payment QR code — sends money when scanned",
+      summary: `This QR initiates an outgoing payment to ${payee}. Never scan it if someone promised you a refund, prize, or payment.`,
+    };
+  }
+
+  if (primary.kind === "crypto") {
+    return {
+      headline: "Crypto payment QR — transfers are irreversible",
+      summary: `This QR points to a ${primary.fields["coin"]?.toUpperCase() || "crypto"} wallet (${payee}). Once sent, crypto funds cannot be recovered.`,
+    };
+  }
+
+  if (primary.kind === "url") {
+    return {
+      headline:
+        primary.warnings.length > 0
+          ? "Suspicious QR link — do not open"
+          : "QR code link detected — verify before opening",
+      summary:
+        primary.warnings.length > 0
+          ? `This QR points to ${payee} and triggered security warnings (${primary.warnings[0]}).`
+          : `This QR opens ${primary.fields["url"] || payee}. Make sure you trust the source before visiting.`,
+    };
+  }
+
+  return {
+    headline: "QR code detected — verify before acting.",
+    summary:
+      "This standalone QR code contains raw text data with no surrounding message context. Verify its source before taking action.",
+  };
+}

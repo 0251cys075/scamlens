@@ -267,6 +267,7 @@ export function evaluateQrPayloads(input: {
   qrPayloads: string[];
   userExpectsToReceiveMoney: boolean;
   claimedBrand?: string;
+  isStandaloneQr?: boolean;
 }): CheckResult | null {
   if (!input.qrPayloads || input.qrPayloads.length === 0) return null;
 
@@ -280,11 +281,19 @@ export function evaluateQrPayloads(input: {
   for (const raw of input.qrPayloads.slice(0, 5)) {
     const parsed = parseQrPayload(raw);
 
-    // 1. QR payment direction (+35 pts, fail)
-    if (
+    // 1. QR payment direction (+35 pts, or +75 pts for standalone mandate/crypto)
+    if (parsed.kind === "upi_mandate") {
+      pickHigher({
+        name: "QR payment direction",
+        source: "rule",
+        result: "fail",
+        evidence:
+          "UPI mandate QR code authorizes recurring debits from your account.",
+        points: input.isStandaloneQr ? 75 : 35,
+      });
+    } else if (
       input.userExpectsToReceiveMoney &&
       (parsed.kind === "upi_pay" ||
-        parsed.kind === "upi_mandate" ||
         parsed.kind === "emvco" ||
         parsed.kind === "crypto")
     ) {
@@ -296,25 +305,16 @@ export function evaluateQrPayloads(input: {
           "Message claims you will receive money, but the QR code initiates an outgoing payment.",
         points: 35,
       });
-    } else if (parsed.kind === "upi_mandate") {
-      pickHigher({
-        name: "QR payment direction",
-        source: "rule",
-        result: "fail",
-        evidence:
-          "UPI mandate QR code authorizes recurring debits from your account.",
-        points: 35,
-      });
     }
 
-    // 2. QR destination (+25 pts, fail)
+    // 2. QR destination (+25 pts, or +75 pts for standalone suspicious URL QR)
     if (parsed.kind === "url" && parsed.warnings.length > 0) {
       pickHigher({
         name: "QR destination",
         source: "rule",
         result: "fail",
         evidence: parsed.warnings[0],
-        points: 25,
+        points: input.isStandaloneQr ? 75 : 25,
       });
     }
 
@@ -347,7 +347,7 @@ export function evaluateQrPayloads(input: {
       }
     }
 
-    // 4. QR integrity (+15 pts, warn)
+    // 4. QR integrity (+15 pts, or +75 pts for standalone tampered EMVCo)
     if (
       parsed.kind === "emvco" &&
       parsed.warnings.some((w) => /integrity check failed|CRC/i.test(w))
@@ -355,12 +355,48 @@ export function evaluateQrPayloads(input: {
       pickHigher({
         name: "QR integrity",
         source: "rule",
-        result: "warn",
+        result: input.isStandaloneQr ? "fail" : "warn",
         evidence:
           parsed.warnings.find((w) => /integrity check failed|CRC/i.test(w)) ??
           "EMVCo QR CRC check failed.",
-        points: 15,
+        points: input.isStandaloneQr ? 75 : 15,
       });
+    }
+
+    // 5. Standalone QR defaults when there is no surrounding chat text
+    if (input.isStandaloneQr) {
+      if (parsed.kind === "crypto") {
+        pickHigher({
+          name: "Standalone crypto QR",
+          source: "rule",
+          result: "fail",
+          evidence:
+            "Standalone crypto payment QR — transfers are irreversible once sent.",
+          points: 75,
+        });
+      } else if (parsed.kind === "upi_pay" || parsed.kind === "emvco") {
+        const payee =
+          parsed.fields["pn"] ||
+          parsed.fields["pa"] ||
+          parsed.fields["merchant_name"] ||
+          "an external account";
+        pickHigher({
+          name: "Standalone payment QR",
+          source: "rule",
+          result: "warn",
+          evidence: `Initiates an outgoing payment to ${payee}. Never scan it if someone promised you a refund, prize, or payment.`,
+          points: 50,
+        });
+      } else if (parsed.kind === "url" || parsed.kind === "unknown") {
+        pickHigher({
+          name: "Standalone QR code",
+          source: "rule",
+          result: "warn",
+          evidence:
+            "Standalone QR code with no surrounding message context — verify the sender before opening.",
+          points: 35,
+        });
+      }
     }
   }
 
