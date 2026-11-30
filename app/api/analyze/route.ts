@@ -12,27 +12,11 @@ const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 // Validation schema for the API response
 const AnalysisSchema = z.object({
   is_message: z.boolean().nullish(),
-  image_type: z.enum([
-    "chat_screenshot",
-    "video_call_screenshot",
-    "sms",
-    "email",
-    "social_dm",
-    "payment_request",
-    "job_offer",
-    "other_message",
-    "not_a_message",
-  ]).nullish(),
+  image_type: z.string().nullish(),
   confidence: z.number().min(0).max(1).nullish(),
   visible_text_found: z.boolean().nullish(),
   scam_kind: z.string().nullish(),
-  kill_chain_stage: z.enum([
-    "1_hook",
-    "2_trust",
-    "3_urgency",
-    "4_isolation",
-    "5_payment",
-  ]).nullish(),
+  kill_chain_stage: z.string().nullish(),
   entities: z.object({
     urls: z.array(z.string()).nullish(),
     phone_numbers: z.array(z.string()).nullish(),
@@ -47,7 +31,7 @@ const AnalysisSchema = z.object({
   tactics: z.array(z.object({
     type: z.string(),
     quote: z.string(),
-    reason: z.string(),
+    reason: z.string().nullish(),
   })).nullish(),
   next_step_prediction: z.string().nullish(),
   next_message_preview: z.string().nullish(),
@@ -100,23 +84,25 @@ export const POST = async (request: Request) => {
       }
     }
 
-    // Convert files to base64 inlineData parts for Gemini Vision
-    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-
+    // Convert files to base64 inlineData parts and image_url payloads
     const contents: any[] = [];
+    const imageUrlParts: Array<{ type: "image_url"; image_url: { url: string } }> = [];
 
-    // Add each image as inlineData
     for (const file of files) {
       const arrayBuffer = await file.arrayBuffer();
       const base64 = Buffer.from(arrayBuffer).toString("base64");
-
-      // Determine mime type
       const mimeType = file.type || "image/jpeg";
 
       contents.push({
         inlineData: {
           data: base64,
           mimeType,
+        },
+      });
+      imageUrlParts.push({
+        type: "image_url",
+        image_url: {
+          url: `data:${mimeType};base64,${base64}`,
         },
       });
     }
@@ -213,23 +199,11 @@ export const POST = async (request: Request) => {
     };
 
     // ── Helpers ──────────────────────────────────────────────────────────────
-    const isTransientUnavailable = (err: any) => {
-      const status = err?.status ?? err?.code;
-      const msg = String(err?.message ?? "");
-      return (
-        status === 503 ||
-        status === 429 ||
-        msg.includes("503") ||
-        msg.includes("429") ||
-        msg.includes("UNAVAILABLE")
-      );
-    };
-
     /** Wraps a promise so it rejects after `ms` milliseconds. */
     function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
       return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(
-          () => reject(new Error(`Gemini request timed out after ${ms}ms`)),
+          () => reject(new Error(`Request timed out after ${ms}ms`)),
           ms
         );
         promise.then(
@@ -239,65 +213,54 @@ export const POST = async (request: Request) => {
       });
     }
 
-    // ── Gemini loop — 4 s hard timeout per model ──────────────────────────────
-    const models = [
-      "gemini-3.8-flash",
-      "gemini-4-hydrogen",
-    ];
-    const GEMINI_MODEL_TIMEOUT_MS = 4000;
-
-    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
-    let lastError: unknown;
-
-    for (const model of models) {
-      try {
-        response = await withTimeout(
-          ai.models.generateContent({
-            model,
-            contents: [{ text: systemInstruction }, ...contents],
-            config: {
-              maxOutputTokens: 1024,
-              temperature: 0.0,
-              responseMimeType: "application/json",
-              responseSchema: responseSchema,
-              thinkingConfig: { thinkingBudget: 0 },
-            },
-          }),
-          GEMINI_MODEL_TIMEOUT_MS
-        );
-        break;
-      } catch (err: any) {
-        lastError = err;
-        console.warn(`[analyze] ${model} failed (${err?.message ?? err}), trying next model…`);
-        // immediately try the next model — no sleep
-      }
-    }
-
-    // ── Client-OCR + Groq text fallback ──────────────────────────────────────
-    if (!response) {
-      const ocrText = String(data.get("ocrText") || "").trim();
-      const meaningfulOcrText = ocrText
-        .replace(/---\s*Screenshot\s*\d+\s*---/g, "")
+    function parseModelJsonResponse(
+      rawText: string,
+      attachedOcrText?: string
+    ): NextResponse | null {
+      if (!rawText) return null;
+      const stripped = rawText
+        .replace(/```(?:json)?/gi, "")
+        .replace(/```/g, "")
         .trim();
+      const firstBrace = stripped.indexOf("{");
+      const lastBrace = stripped.lastIndexOf("}");
+      const jsonSlice =
+        firstBrace !== -1 && lastBrace !== -1 && lastBrace >= firstBrace
+          ? stripped.slice(firstBrace, lastBrace + 1)
+          : stripped;
 
-      if (meaningfulOcrText.length < 8) {
-        console.warn(`[analyze] Gemini unavailable and OCR text too short (${meaningfulOcrText.length} chars), returning 422 not_a_message.`);
+      const jsonObj = JSON.parse(jsonSlice);
+      if (jsonObj?.is_message === false || jsonObj?.image_type === "not_a_message") {
         return NextResponse.json({ error: "not_a_message" }, { status: 422 });
       }
 
-      if (!process.env.GROQ_API_KEY) {
-        console.warn("[analyze] Gemini unavailable and GROQ_API_KEY is not configured.");
-        return NextResponse.json(
-          { error: "AI service is temporarily busy. Please retry in a few seconds." },
-          { status: 503 },
-        );
+      // Normalize optional alias keys cleanly into AnalysisSchema shape
+      const normalizedObj = {
+        ...jsonObj,
+        scam_kind: jsonObj?.scam_kind ?? jsonObj?.scam_type,
+        entities: {
+          ...(jsonObj?.entities ?? {}),
+          urls: jsonObj?.entities?.urls ?? jsonObj?.extracted_urls,
+          sender_email: jsonObj?.entities?.sender_email ?? jsonObj?.sender_email,
+        },
+      };
+
+      const parsed = AnalysisSchema.parse(normalizedObj);
+      if (parsed.is_message === false || parsed.image_type === "not_a_message") {
+        return NextResponse.json({ error: "not_a_message" }, { status: 422 });
       }
 
-      console.log(`[analyze] Gemini unavailable, falling back to Groq text (${ocrText.length} OCR chars)...`);
+      return NextResponse.json(
+        attachedOcrText ? { ...parsed, ocr_text: attachedOcrText } : parsed
+      );
+    }
 
-      const groqSystemMessage = `You are ScamLens AI. Analyze the following extracted text from a screenshot for scam indicators.
+    const ocrText = String(data.get("ocrText") || "").trim();
+    const meaningfulOcrText = ocrText
+      .replace(/---\s*Screenshot\s*\d+\s*---/g, "")
+      .trim();
 
-${systemInstruction}
+    const jsonSchemaPrompt = `You are ScamLens AI. ${systemInstruction}
 
 Return ONLY a JSON object with these exact fields (no markdown, no code fences):
 {
@@ -317,12 +280,107 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
   "verification_question": null
 }`;
 
-      const groqModels = [
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b",
-      ];
+    // ── 1. Primary: Ollama Cloud (Vision first, then Text if OCR >= 8 chars) ─
+    const OLLAMA_TIMEOUT_MS = 12000;
+    if (process.env.OLLAMA_API_KEY) {
+      // 1A: Ollama Vision (qwen3-vl:235b-cloud)
+      try {
+        const ollamaVisionRes = await withTimeout(
+          fetch("https://ollama.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${process.env.OLLAMA_API_KEY}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "qwen3-vl:235b-cloud",
+              temperature: 0.1,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: jsonSchemaPrompt },
+                {
+                  role: "user",
+                  content: [
+                    ...imageUrlParts,
+                    {
+                      type: "text",
+                      text: "Analyze all provided screenshots together as one continuous conversation/thread and return the JSON.",
+                    },
+                  ],
+                },
+              ],
+            }),
+          }),
+          OLLAMA_TIMEOUT_MS
+        );
 
-      let groqRawText = "";
+        if (ollamaVisionRes.ok) {
+          const ollamaData = await ollamaVisionRes.json();
+          const rawContent = String(ollamaData?.choices?.[0]?.message?.content ?? "");
+          const validRes = parseModelJsonResponse(rawContent, ocrText || undefined);
+          if (validRes) return validRes;
+        } else {
+          const errText = await ollamaVisionRes.text().catch(() => "");
+          console.error("[analyze] Ollama Vision error:", ollamaVisionRes.status, errText);
+        }
+      } catch (err: any) {
+        console.warn("[analyze] Ollama Vision failed, checking Ollama text fallback:", err?.message ?? err);
+      }
+
+      // 1B: Ollama Text models if OCR extracted meaningful text
+      if (meaningfulOcrText.length >= 8) {
+        const ollamaTextModels = ["deepseek-v4.1-flash", "qwen3.5:397b"];
+        for (const textModel of ollamaTextModels) {
+          try {
+            const ollamaTextRes = await withTimeout(
+              fetch("https://ollama.com/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${process.env.OLLAMA_API_KEY}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model: textModel,
+                  temperature: 0.1,
+                  response_format: { type: "json_object" },
+                  messages: [
+                    { role: "system", content: jsonSchemaPrompt },
+                    {
+                      role: "user",
+                      content: `Here is the extracted text from the screenshot:\n\n${ocrText}`,
+                    },
+                  ],
+                }),
+              }),
+              OLLAMA_TIMEOUT_MS
+            );
+
+            if (ollamaTextRes.ok) {
+              const ollamaData = await ollamaTextRes.json();
+              const rawContent = String(ollamaData?.choices?.[0]?.message?.content ?? "");
+              const validRes = parseModelJsonResponse(rawContent, ocrText);
+              if (validRes) return validRes;
+            } else {
+              const errText = await ollamaTextRes.text().catch(() => "");
+              console.error(`[analyze] Ollama text (${textModel}) error:`, ollamaTextRes.status, errText);
+            }
+          } catch (err: any) {
+            console.warn(`[analyze] Ollama text (${textModel}) failed:`, err?.message ?? err);
+          }
+        }
+      }
+    }
+
+    // ── 2. Fallback: Groq Text via OCR ───────────────────────────────────────
+    if (meaningfulOcrText.length < 8) {
+      console.warn(`[analyze] Providers failed and OCR text too short (${meaningfulOcrText.length} chars), returning 422 not_a_message.`);
+      return NextResponse.json({ error: "not_a_message" }, { status: 422 });
+    }
+
+    if (process.env.GROQ_API_KEY) {
+      console.log(`[analyze] Falling back to Groq text (${ocrText.length} OCR chars)...`);
+      const groqModels = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
+
       for (const groqModel of groqModels) {
         try {
           const groqRes = await withTimeout(
@@ -337,7 +395,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
                 temperature: 0.1,
                 response_format: { type: "json_object" },
                 messages: [
-                  { role: "system", content: groqSystemMessage },
+                  { role: "system", content: jsonSchemaPrompt },
                   {
                     role: "user",
                     content: `Here is the extracted text from the screenshot:\n\n${ocrText}`,
@@ -345,13 +403,14 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
                 ],
               }),
             }),
-            10000,
+            10000
           );
 
           if (groqRes.ok) {
             const groqData = await groqRes.json();
-            groqRawText = groqData.choices?.[0]?.message?.content ?? "";
-            if (groqRawText) break;
+            const rawContent = String(groqData?.choices?.[0]?.message?.content ?? "");
+            const validRes = parseModelJsonResponse(rawContent, ocrText);
+            if (validRes) return validRes;
           } else {
             const errText = await groqRes.text().catch(() => "");
             console.error("[analyze] Groq error:", groqRes.status, errText);
@@ -360,103 +419,42 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
           console.error("[analyze] Groq error:", groqErr?.message ?? groqErr);
         }
       }
+    }
 
-      if (!groqRawText) {
-        return NextResponse.json(
-          { error: "AI service is temporarily busy due to high demand. Please retry in a few seconds." },
-          { status: 503 }
-        );
-      }
-
-      // Reuse same fence-stripping + brace-extraction logic
-      const groqStripped = groqRawText
-        .replace(/```(?:json)?/gi, "")
-        .replace(/```/g, "")
-        .trim();
-      const gfb = groqStripped.indexOf("{");
-      const glb = groqStripped.lastIndexOf("}");
-      const groqJsonSlice =
-        gfb !== -1 && glb >= gfb
-          ? groqStripped.slice(gfb, glb + 1)
-          : groqStripped;
-
-      let groqParsed: AnalysisInput;
-      try {
-        const groqObj = JSON.parse(groqJsonSlice);
-        if (
-          groqObj?.is_message === false ||
-          groqObj?.image_type === "not_a_message"
-        ) {
-          return NextResponse.json({ error: "not_a_message" }, { status: 422 });
+    // ── 3. Final fallback: Gemini Vision (if configured) ─────────────────────
+    if (GEMINI_API_KEY) {
+      const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+      const models = ["gemini-3.8-flash", "gemini-4-hydrogen"];
+      for (const model of models) {
+        try {
+          const geminiRes = await withTimeout(
+            ai.models.generateContent({
+              model,
+              contents: [{ text: systemInstruction }, ...contents],
+              config: {
+                maxOutputTokens: 1024,
+                temperature: 0.0,
+                responseMimeType: "application/json",
+                responseSchema: responseSchema,
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+            }),
+            4000
+          );
+          const rawResponseText =
+            geminiRes.text ?? geminiRes.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+          const validRes = parseModelJsonResponse(rawResponseText, ocrText || undefined);
+          if (validRes) return validRes;
+        } catch (err: any) {
+          console.warn(`[analyze] ${model} failed (${err?.message ?? err}), trying next model…`);
         }
-        groqParsed = AnalysisSchema.parse(groqObj);
-      } catch {
-        return NextResponse.json(
-          { error: "Invalid analysis", message: "Failed to parse Groq response" },
-          { status: 422 }
-        );
       }
-
-      if (
-        groqParsed.is_message === false ||
-        groqParsed.image_type === "not_a_message"
-      ) {
-        return NextResponse.json({ error: "not_a_message" }, { status: 422 });
-      }
-
-      return NextResponse.json({ ...groqParsed, ocr_text: ocrText });
-    }
-    // ─────────────────────────────────────────────────────────────────────────
-
-    const rawResponseText =
-      response.text ?? response.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!rawResponseText) {
-      return NextResponse.json(
-        { error: "No response", message: "AI did not return valid content" },
-        { status: 502 }
-      );
     }
 
-    // Strip markdown code fences and extract JSON object bounds before parsing
-    const strippedText = rawResponseText
-      .replace(/```(?:json)?/gi, "")
-      .replace(/```/g, "")
-      .trim();
-    const firstBrace = strippedText.indexOf("{");
-    const lastBrace = strippedText.lastIndexOf("}");
-    const jsonSlice =
-      firstBrace !== -1 && lastBrace !== -1 && lastBrace >= firstBrace
-        ? strippedText.slice(firstBrace, lastBrace + 1)
-        : strippedText;
-
-    // Validate and parse the JSON response
-    let parsed: AnalysisInput;
-    try {
-      const jsonObj = JSON.parse(jsonSlice);
-      if (jsonObj?.is_message === false || jsonObj?.image_type === "not_a_message") {
-        return NextResponse.json(
-          { error: "not_a_message" },
-          { status: 422 }
-        );
-      }
-      parsed = AnalysisSchema.parse(jsonObj);
-    } catch (parseError) {
-      return NextResponse.json(
-        { error: "Invalid analysis", message: "Failed to parse AI response" },
-        { status: 422 }
-      );
-    }
-
-    if (parsed.is_message === false || parsed.image_type === "not_a_message") {
-      return NextResponse.json(
-        { error: "not_a_message" },
-        { status: 422 }
-      );
-    }
-
-    // Return successful analysis - do not score here
-    return NextResponse.json(parsed);
+    return NextResponse.json(
+      { error: "AI service is temporarily busy due to high demand. Please retry in a few seconds." },
+      { status: 503 }
+    );
 
   } catch (error: any) {
     console.error("API error:", error);
