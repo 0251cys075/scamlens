@@ -5,6 +5,9 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import Tesseract from "tesseract.js";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 // Initialize AI client
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
@@ -282,10 +285,11 @@ export const POST = async (request: Request) => {
         process.cwd(),
         "node_modules/tesseract.js/src/worker-script/node/index.js"
       );
-      const worker = await Tesseract.createWorker("eng", 1, { workerPath });
       const ocrSections: string[] = [];
       let meaningfulCharCount = 0;
+      let worker: Awaited<ReturnType<typeof Tesseract.createWorker>> | null = null;
       try {
+        worker = await Tesseract.createWorker("eng", 1, { workerPath });
         for (let i = 0; i < fileBase64List.length; i++) {
           const { base64 } = fileBase64List[i];
           const imageBuffer = Buffer.from(base64, "base64");
@@ -300,8 +304,19 @@ export const POST = async (request: Request) => {
             );
           }
         }
+      } catch (ocrErr) {
+        console.warn("[analyze] Tesseract OCR unavailable, skipping OCR fallback:", ocrErr);
+        return NextResponse.json(
+          {
+            error:
+              "AI service is temporarily busy due to high demand. Please retry in a few seconds.",
+          },
+          { status: 503 },
+        );
       } finally {
-        await worker.terminate();
+        if (worker) {
+          await worker.terminate().catch(() => {});
+        }
       }
       const ocrText = ocrSections.join("\n\n").trim();
 
