@@ -8,7 +8,7 @@
 
 Privacy-first scam verification for suspicious chats, UPI/EMVCo payment QR codes, newly registered lookalike links, and live pressure calls across **Global**, **India**, **US**, and **UK** helplines in 6 languages — no account required.
 
-**Live demo:** https://scamlens-nu.vercel.app/ · **Walkthrough:** https://youtu.be/XQvcJzw-EsY
+**Live demo:** https://scamlens-nu.vercel.app/ · **Walkthrough:** [Add demo video link here]
 
 <p>
   <img src="https://img.shields.io/badge/NEXT.JS_15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" />
