@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { useResult } from "@/components/ResultProvider";
 import QrCard from "@/components/QrCard";
+import { LANGS, SUPPORTED, t, type LangCode } from "@/lib/i18n";
 import { REGIONS } from "@/lib/regions";
 import { recomputeQrIntent } from "@/lib/scoring";
 import type {
@@ -222,6 +223,8 @@ export default function ResultsView({
   const {
     region,
     setRegion,
+    lang,
+    setLang,
     result: contextResult,
     previewUrls: contextPreviewUrls,
     setResult,
@@ -327,9 +330,10 @@ export default function ResultsView({
     ? VIDEO_CALL_EMERGENCY_BY_REGION[region]
     : null;
   const regionInfo = REGIONS[region];
+  const localizedRegionSteps = regionInfo.stepsByLang?.[lang] ?? regionInfo.steps;
   const regionSteps = videoCallOverride
     ? videoCallOverride.steps
-    : regionInfo.steps;
+    : localizedRegionSteps;
   const completed = completedByRegion[region] ?? regionSteps.map(() => false);
   const regionLabel =
     REGION_OPTIONS.find((option) => option.code === region)?.label ??
@@ -341,7 +345,7 @@ export default function ResultsView({
     : (regionInfo.contacts[0]?.label ?? regionInfo.name);
   const helplineDescription = videoCallOverride
     ? videoCallOverride.helplineDescription
-    : (regionInfo.steps[0] ?? "");
+    : (localizedRegionSteps[0] ?? "");
   const helplinePhone = videoCallOverride
     ? videoCallOverride.helplinePhone
     : phoneContact?.phone;
@@ -564,14 +568,22 @@ export default function ResultsView({
 <span className="font-headline-sm text-headline-sm font-bold text-on-surface tracking-tight">ScamLens</span>
 </a>
 <a className="inline-flex items-center gap-space-xs px-space-sm max-lg:px-space-xs py-space-xs rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-primary-fixed hover:text-on-primary-fixed transition-colors min-h-[44px]" data-path="home" href="/">
-          ← Analyze another
+          {t("results.analyze_another", lang)}
         </a>
 </div>
-<div className="flex items-center">
+<div className="flex items-center gap-2">
 <div className="relative">
 <select value={region} onChange={(event) => setRegion(event.target.value as RegionCode)} aria-label="Region" className="appearance-none bg-surface-container-lowest text-on-surface font-label-md text-label-md pl-space-sm pr-space-xl py-space-xs rounded-lg shadow-[0_1px_3px_rgba(15,23,42,0.04)] focus:outline-none focus:ring-2 focus:ring-primary-container cursor-pointer">
 {REGION_OPTIONS.map((option) => (
 <option key={option.code} value={option.code}>{option.label}</option>
+))}
+</select>
+<span className="material-symbols-outlined text-[18px] text-on-surface-variant pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">expand_more</span>
+</div>
+<div className="relative">
+<select value={lang} onChange={(event) => setLang(event.target.value as LangCode)} aria-label={t("nav.lang_aria", lang)} className="appearance-none bg-surface-container-lowest text-on-surface font-label-md text-label-md pl-space-sm pr-space-xl py-space-xs rounded-lg shadow-[0_1px_3px_rgba(15,23,42,0.04)] focus:outline-none focus:ring-2 focus:ring-primary-container cursor-pointer">
+{SUPPORTED.map((code) => (
+<option key={code} value={code}>{LANGS[code].label}</option>
 ))}
 </select>
 <span className="material-symbols-outlined text-[18px] text-on-surface-variant pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">expand_more</span>
@@ -628,22 +640,22 @@ export default function ResultsView({
 <div className="w-[280px] flex items-center justify-center mt-3">
 <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-0 font-label-md text-label-md backdrop-blur-md ${riskBadgeClass}`}>
 <span className={`material-symbols-outlined text-[18px] ${riskIconColorClass}`} style={{ fontVariationSettings: "'FILL' 1" }}>{riskIcon}</span>
-<span>{riskDisplayLabel.toLowerCase()}</span>
+<span>{t(`results.risk.${riskDisplayLabel}`, lang).toLowerCase()}</span>
 </div>
 </div>
 {/* Gauge Range Legend */}
 <div className="w-[280px] flex items-center justify-between text-[13px] text-slate-300 font-label-sm mt-3 pt-3 border-t border-white/10">
 <div className="flex items-center gap-1.5">
 <span className="w-2 h-2 rounded-full bg-[#059669]"></span>
-<span>Safe <span className="tabular-nums opacity-75">0-30</span></span>
+<span>{t("results.risk.Safe", lang)} <span className="tabular-nums opacity-75">0-30</span></span>
 </div>
 <div className="flex items-center gap-1.5">
 <span className="w-2 h-2 rounded-full bg-[#D97706]"></span>
-<span>Suspicious <span className="tabular-nums opacity-75">31-65</span></span>
+<span>{t("results.risk.Suspicious", lang)} <span className="tabular-nums opacity-75">31-65</span></span>
 </div>
 <div className="flex items-center gap-1.5">
 <span className="w-2 h-2 rounded-full bg-[#E11D48]"></span>
-<span>Scam <span className="tabular-nums opacity-75">66-100</span></span>
+<span>{t("results.risk.Likely Scam", lang)} <span className="tabular-nums opacity-75">66-100</span></span>
 </div>
 </div>
 </div>
@@ -661,7 +673,7 @@ export default function ResultsView({
               </p>
 <div className="flex flex-wrap items-center gap-3 pt-2 max-lg:order-5 max-lg:mt-6 max-lg:mx-auto max-lg:w-full max-lg:max-w-[340px] max-lg:flex-col max-lg:items-stretch max-lg:gap-2.5 max-lg:pt-0">
 <a className="h-12 px-6 rounded-xl bg-white text-[#0F172A] font-label-md text-label-md flex items-center gap-2 hover:bg-slate-100 transition-all shadow-md active:scale-[0.99] max-lg:w-full max-lg:justify-center" href="#action-plan">
-<span>See what to do now</span>
+<span>{t("results.see_action", lang)}</span>
 <span className="material-symbols-outlined text-[18px]">arrow_downward</span>
 </a>
 {showVerificationCard ? (
@@ -786,13 +798,13 @@ export default function ResultsView({
 </div>
 </div>
 {result.qr && result.qr.items.length > 0 && (
-  <QrCard qr={result.qr} onIntentChange={handleQrIntentChange} />
+  <QrCard qr={result.qr} onIntentChange={handleQrIntentChange} lang={lang} />
 )}
 {/* Red Flags List directly beneath phone mockup */}
 <div className="max-w-[360px] mx-auto pt-2">
 <div className="flex items-center justify-between pb-3">
-<h3 className="font-headline-sm text-[18px] font-semibold text-on-surface">Red flags found</h3>
-<span className="font-label-sm text-label-sm text-tertiary font-semibold">{result.tactics.length} {result.tactics.length === 1 ? "Warning" : "Warnings"}</span>
+<h3 className="font-headline-sm text-[18px] font-semibold text-on-surface">{t("results.red_flags", lang)}</h3>
+<span className="font-label-sm text-label-sm text-tertiary font-semibold">{result.tactics.length} {result.tactics.length === 1 ? t("results.warning_one", lang) : t("results.warning_many", lang)}</span>
 </div>
 <div className="divide-y divide-slate-200">
 {result.tactics.map((tactic, index) => (
@@ -817,8 +829,8 @@ export default function ResultsView({
 <section className="w-full pb-8 border-b border-slate-200">
 <div className="flex items-center justify-between mb-6">
 <div>
-<h2 className="text-[24px] leading-8 font-semibold text-on-surface tracking-tight">Where this scam is heading</h2>
-<p className="font-body-md text-body-md text-on-surface-variant">The psychological trajectory predicted by known social engineering scripts.</p>
+<h2 className="text-[24px] leading-8 font-semibold text-on-surface tracking-tight">{t("results.kill_chain.title", lang)}</h2>
+<p className="font-body-md text-body-md text-on-surface-variant">{t("results.kill_chain.subtitle", lang)}</p>
 </div>
 </div>
 {/* Horizontal Timeline (5 Stages) */}
@@ -851,12 +863,12 @@ export default function ResultsView({
           {isCurrent ? (
             <div className="mt-2.5 flex flex-col items-center">
               <span className="inline-block px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">
-                Current Stage
+                {t("results.kill_chain.current", lang)}
               </span>
             </div>
           ) : null}
           <span className={isCurrent ? "font-label-md text-label-md text-primary font-bold mt-1 whitespace-nowrap" : isCompleted ? "font-label-md text-label-md text-on-surface font-semibold mt-3 whitespace-nowrap" : "font-label-md text-label-md text-on-surface-variant font-medium mt-3 whitespace-nowrap"}>
-            {isCurrent ? stage.name : `${index + 1} ${stage.name}`}
+            {isCurrent ? t(`results.stage.${stage.key}`, lang) : `${index + 1} ${t(`results.stage.${stage.key}`, lang)}`}
           </span>
           {isCompleted ? (
             <span className="text-[12px] text-on-surface-variant truncate w-full">{stage.subtitle}</span>
@@ -934,8 +946,8 @@ export default function ResultsView({
 <section className="w-full rounded-2xl bg-white p-6 shadow-sm border border-slate-100 space-y-6">
 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
 <div>
-<h2 className="text-[22px] leading-7 font-semibold text-on-surface">How we scored it</h2>
-<p className="font-body-sm text-body-sm text-on-surface-variant">Deterministic rule checks and linguistic analysis.</p>
+<h2 className="text-[22px] leading-7 font-semibold text-on-surface">{t("results.score.title", lang)}</h2>
+<p className="font-body-sm text-body-sm text-on-surface-variant">{t("results.score.subtitle", lang)}</p>
 </div>
 <div className="flex items-baseline gap-1 bg-surface-container-low px-3 py-1.5 rounded-lg shrink-0">
 <span className={`font-headline-sm text-headline-sm font-bold tabular-nums ${scoreTextClass}`}>{result.riskScore}</span>
@@ -945,7 +957,7 @@ export default function ResultsView({
 {/* Stacked Contribution Bar */}
 <div className="space-y-1.5">
 <div className="flex justify-between text-xs text-on-surface-variant font-label-sm">
-<span>Risk Contributions</span>
+<span>{t("results.score.contributions", lang)}</span>
 <span className="font-semibold text-on-surface tabular-nums">{billableChecks.length > 0 ? `${billableChecks.map((check) => check.points).join(" + ")} = ${paidPoints} pts` : "0 pts"}</span>
 </div>
 <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex gap-0.5">
@@ -963,6 +975,11 @@ export default function ResultsView({
   const pointsClass = check.points > 0
     ? check.result === "warn" ? "text-amber-700" : "text-tertiary"
     : "text-on-surface-variant";
+  const checkNameKey = `check.name.${check.name}`;
+  const localizedCheckName = t(checkNameKey, lang) === checkNameKey ? check.name : t(checkNameKey, lang);
+  const localizedEvidence = check.evidenceKey
+    ? t(check.evidenceKey, lang, check.evidenceParams)
+    : check.evidence;
   const isUnavailableDomainAge =
     check.name === "Domain age" &&
     check.evidence.startsWith("Registry age couldn't be checked");
@@ -979,23 +996,23 @@ export default function ResultsView({
   return (
 <div key={check.name} className="py-3.5 flex items-center justify-between gap-4 w-full flex-nowrap max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
   <div className="flex items-center gap-2 w-48 shrink-0 max-sm:w-full">
-    <span className="font-semibold text-on-surface text-[15px]">{check.name}</span>
-    <span className={`px-1.5 py-0.5 rounded text-[11px] font-label-sm font-medium ${sourceClass}`}>{check.source === "rule" ? "Rule" : "AI"}</span>
+    <span className="font-semibold text-on-surface text-[15px]">{localizedCheckName}</span>
+    <span className={`px-1.5 py-0.5 rounded text-[11px] font-label-sm font-medium ${sourceClass}`}>{check.source === "rule" ? t("results.source.rule", lang) : t("results.source.ai", lang)}</span>
   </div>
   <div className="flex items-center gap-3 flex-1 min-w-0 max-sm:flex-wrap">
     {isUnavailableDomainAge ? (
       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-label-sm font-semibold shrink-0 bg-slate-100 text-slate-500">
         <span className="material-symbols-outlined text-[14px]">info</span>
-        Info
+        {t("results.badge.Info", lang)}
       </span>
     ) : (
       <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-label-sm font-semibold shrink-0 ${resultStyle.badge}`}>
         <span className="material-symbols-outlined text-[14px]">{resultStyle.icon}</span>
-        {resultStyle.label}
+        {t(`results.badge.${resultStyle.label}`, lang)}
       </span>
     )}
     <span className={`font-body-sm text-body-sm truncate ${isUnavailableDomainAge ? "text-slate-400" : "text-on-surface-variant"}`}>
-      {check.evidence}
+      {localizedEvidence}
     </span>
     {newDomainEntry ? (
       <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF1F2] text-[#E11D48] text-[11px] font-semibold shrink-0">
@@ -1014,11 +1031,11 @@ export default function ResultsView({
 {/* SECTION 4: Action Plan ("Already sent money or clicked a link?") */}
 <section className="w-full rounded-2xl bg-white p-6 max-lg:p-4 shadow-sm border-t-4 border-rose-600 space-y-6 max-lg:scroll-mt-20" id="action-plan"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
   <div>
-    <h2 className="text-[22px] leading-7 font-semibold text-on-surface">Already sent money or clicked a link?</h2>
-    <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Take immediate mitigation steps to prevent irreversible theft.</p>
+    <h2 className="text-[22px] leading-7 font-semibold text-on-surface">{t("results.action.title", lang)}</h2>
+    <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">{t("results.action.subtitle", lang)}</p>
   </div>
   <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container font-label-sm text-label-sm text-on-surface font-semibold shrink-0">
-    <span className="tabular-nums" id="completed-count">{completedCount}</span> of {regionSteps.length} done
+    <span className="tabular-nums" id="completed-count">{t("results.action.done", lang, { done: completedCount, total: regionSteps.length })}</span>
   </div>
 </div>
 
@@ -1029,7 +1046,7 @@ export default function ResultsView({
         <button key={option.code} type="button" onClick={() => setRegion(option.code)} className={`region-tab px-3 py-1 rounded-lg text-label-sm font-label-sm transition-all ${region === option.code ? "bg-white text-primary shadow-xs font-semibold" : "text-on-surface-variant hover:text-on-surface"}`} data-region={option.label}>{option.label}</button>
       ))}
     </div>
-    <span className="text-[11px] text-tertiary font-semibold flex items-center gap-1"><span className="material-symbols-outlined text-[14px]">emergency</span>Dedicated Emergency Contacts</span>
+    <span className="text-[11px] text-tertiary font-semibold flex items-center gap-1"><span className="material-symbols-outlined text-[14px]">emergency</span>{t("results.action.contacts_badge", lang)}</span>
   </div>
   <div className="p-4 rounded-xl bg-rose-50 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs" id="emergency-helpline-box">
     <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -1081,7 +1098,7 @@ export default function ResultsView({
                 </span>
                 {index === 0 ? (
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-tertiary-container text-white shrink-0">
-                    Most Urgent
+                    {t("results.action.most_urgent", lang)}
                   </span>
                 ) : null}
               </div>

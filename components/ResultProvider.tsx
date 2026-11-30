@@ -8,6 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  getInitialLang,
+  isSupportedLang,
+  LANG_STORAGE_KEY,
+  type LangCode,
+} from "@/lib/i18n";
 import type { AnalysisResult, RegionCode } from "@/lib/types";
 
 const STORAGE_KEY = "scamlens:live-result";
@@ -31,6 +37,8 @@ export type ResultContextValue = {
   previewUrls: string[];
   region: RegionCode;
   setRegion: (region: RegionCode) => void;
+  lang: LangCode;
+  setLang: (lang: LangCode) => void;
   isHydrated: boolean;
   setResult: (
     result: AnalysisResult,
@@ -57,9 +65,11 @@ export function ResultProvider({ children }: { children: ReactNode }) {
   const [result, setResultState] = useState<AnalysisResult | null>(null);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [region, setRegionState] = useState<RegionCode>("global");
+  const [lang, setLangState] = useState<LangCode>("en");
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
+    setLangState(getInitialLang());
     try {
       const savedRegion = window.localStorage.getItem(REGION_STORAGE_KEY);
       if (savedRegion && VALID_REGIONS.has(savedRegion as RegionCode)) {
@@ -95,6 +105,24 @@ export function ResultProvider({ children }: { children: ReactNode }) {
     setRegionState(nextRegion);
     try {
       window.localStorage.setItem(REGION_STORAGE_KEY, nextRegion);
+    } catch {
+      // Ignore localStorage write errors.
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      document.documentElement.lang = lang;
+    } catch {
+      // Ignore DOM access errors.
+    }
+  }, [lang]);
+
+  const setLang = useCallback((nextLang: LangCode) => {
+    if (!isSupportedLang(nextLang)) return;
+    setLangState(nextLang);
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, nextLang);
     } catch {
       // Ignore localStorage write errors.
     }
@@ -142,6 +170,8 @@ export function ResultProvider({ children }: { children: ReactNode }) {
         previewUrls,
         region,
         setRegion,
+        lang,
+        setLang,
         isHydrated,
         setResult,
         clear,

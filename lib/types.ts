@@ -33,6 +33,8 @@ export interface CheckResult {
   source: "rule" | "ai";
   result: "pass" | "warn" | "fail";
   evidence: string;
+  evidenceKey?: string;
+  evidenceParams?: Record<string, string | number>;
   points: number;
 }
 

@@ -223,6 +223,12 @@ export function scoreAnalysis(
         amountText || entities.payment_requested
           ? `Asks you to send or approve a payment${amountText}.`
           : paymentTactic?.reason || paymentTactic?.quote || "Asks you to send or approve a payment.",
+      ...(amountText || entities.payment_requested
+        ? {
+            evidenceKey: "check.ev.money_request_fail",
+            evidenceParams: { amount: amountText },
+          }
+        : {}),
       points: 30,
     });
   } else if (paymentTactic) {
@@ -240,6 +246,7 @@ export function scoreAnalysis(
       source: "rule",
       result: "pass",
       evidence: "No payment request detected.",
+      evidenceKey: "check.ev.money_request_pass",
       points: 0,
     });
   }
@@ -253,6 +260,8 @@ export function scoreAnalysis(
       source: "rule",
       result: suspicious ? "fail" : "warn",
       evidence: `Contains link: ${urls[0]}`,
+      evidenceKey: "check.ev.suspicious_links_found",
+      evidenceParams: { url: urls[0] },
       points: suspicious ? 25 : 10,
     });
   } else {
@@ -261,6 +270,7 @@ export function scoreAnalysis(
       source: "rule",
       result: "pass",
       evidence: "No links in the message.",
+      evidenceKey: "check.ev.suspicious_links_pass",
       points: 0,
     });
   }
@@ -285,6 +295,12 @@ export function scoreAnalysis(
           : paymentDetailsTactic?.reason ||
             paymentDetailsTactic?.quote ||
             "Shares bank account, sort code, or UPI payment details.",
+      ...(paymentHandles.length > 0
+        ? {
+            evidenceKey: "check.ev.payment_details_found",
+            evidenceParams: { handle: paymentHandles[0] },
+          }
+        : {}),
       points: 25,
     });
   } else {
@@ -293,6 +309,7 @@ export function scoreAnalysis(
       source: "rule",
       result: "pass",
       evidence: "No external payment handles or bank details found.",
+      evidenceKey: "check.ev.payment_details_pass",
       points: 0,
     });
   }
@@ -317,6 +334,7 @@ export function scoreAnalysis(
       source: "ai",
       result: "pass",
       evidence: "No artificial time pressure detected.",
+      evidenceKey: "check.ev.urgency_pass",
       points: 0,
     });
   }
@@ -378,6 +396,7 @@ export function scoreAnalysis(
       source: "ai",
       result: "pass",
       evidence: "No excuse to avoid calling or block verification detected.",
+      evidenceKey: "check.ev.avoids_calling_pass",
       points: 0,
     });
   }

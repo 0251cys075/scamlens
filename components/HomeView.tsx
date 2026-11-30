@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "r
 import { useRouter } from "next/navigation";
 import Tesseract from "tesseract.js";
 import { useResult } from "@/components/ResultProvider";
+import { LANGS, SUPPORTED, t, type LangCode } from "@/lib/i18n";
 import { decodeQrFromFiles } from "@/lib/qr";
 import { scoreAnalysis, type RawAnalysisResponse } from "@/lib/scoring";
 import type { RegionCode } from "@/lib/types";
@@ -123,7 +124,7 @@ async function prepareImageForUpload(file: File): Promise<{
 
 export default function HomeView() {
   const router = useRouter();
-  const { setResult, region, setRegion } = useResult();
+  const { setResult, region, setRegion, lang, setLang } = useResult();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -189,13 +190,13 @@ export default function HomeView() {
         /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
       if (!isImage) {
         setNotAMessage(false);
-        setFileError("Use PNG, JPG, or WebP image files.");
+        setFileError(t("upload.err.file_type", lang));
         return;
       }
 
       if (file.size > MAX_FILE_SIZE_BYTES) {
         setNotAMessage(false);
-        setFileError("Each image must be under 250 MB. Please choose a smaller file.");
+        setFileError(t("upload.err.file_size", lang));
         return;
       }
 
@@ -212,7 +213,7 @@ export default function HomeView() {
         );
         if (duplicate) continue;
         if (merged.length >= MAX_FILES) {
-          setFileError(`You can upload up to ${MAX_FILES} screenshots per scan.`);
+          setFileError(t("upload.err.max_files", lang, { max: MAX_FILES }));
           break;
         }
         merged.push(file);
@@ -315,14 +316,14 @@ export default function HomeView() {
       setIsScanning(false);
       if (err instanceof DOMException && err.name === "AbortError") {
         if (timedOut) {
-          setFileError("Analysis timed out after 90 seconds. Please try again.");
+          setFileError(t("upload.err.timeout", lang));
         }
         return;
       }
       setFileError(
         err instanceof Error
           ? err.message
-          : "Something went wrong while analyzing the screenshot.",
+          : t("upload.err.generic", lang),
       );
     } finally {
       window.clearTimeout(timeoutId);
@@ -379,12 +380,12 @@ export default function HomeView() {
           <div className="flex items-center gap-space-md">
             <div className="hidden md:flex items-center gap-space-xs px-space-sm py-1.5 rounded-full border border-white/10 bg-white/5 backdrop-blur-sm text-white/80 font-label-sm text-label-sm">
               <span className="w-1.5 h-1.5 rounded-full bg-primary-fixed"></span>
-              <span>AI reads it. Rules verify it.</span>
+              <span>{t("nav.tagline", lang)}</span>
             </div>
             <nav
               className="flex items-center bg-white/10 rounded-full p-1 backdrop-blur-sm"
               data-active-classes="bg-white/20 text-white font-bold"
-              aria-label="Region selector"
+              aria-label={t("nav.region_aria", lang)}
             >
               {REGION_NAV_ITEMS.map((item) => {
                 const isActive = region === item.code;
@@ -406,6 +407,23 @@ export default function HomeView() {
                 );
               })}
             </nav>
+            <div className="relative bg-white/10 rounded-full p-1 backdrop-blur-sm">
+              <select
+                value={lang}
+                onChange={(event) => setLang(event.target.value as LangCode)}
+                aria-label={t("nav.lang_aria", lang)}
+                className="appearance-none bg-transparent text-white font-label-sm text-label-sm pl-3 pr-7 py-1 rounded-full focus:outline-none cursor-pointer"
+              >
+                {SUPPORTED.map((code) => (
+                  <option key={code} value={code} className="bg-[#0F172A] text-white">
+                    {LANGS[code].label}
+                  </option>
+                ))}
+              </select>
+              <span className="material-symbols-outlined text-[16px] text-white/70 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">
+                expand_more
+              </span>
+            </div>
           </div>
         </div>
       </header>
@@ -423,29 +441,28 @@ export default function HomeView() {
                   <span className="material-symbols-outlined text-emerald-400 text-[18px]">
                     check_circle
                   </span>
-                  No account needed
+                  {t("hero.chip.no_account", lang)}
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 text-label-sm font-label-sm shadow-sm">
                   <span className="material-symbols-outlined text-emerald-400 text-[18px]">
                     check_circle
                   </span>
-                  Not stored on our servers (analyzed via AI)
+                  {t("hero.chip.not_stored", lang)}
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 text-label-sm font-label-sm shadow-sm">
                   <span className="material-symbols-outlined text-emerald-400 text-[18px]">
                     check_circle
                   </span>
-                  Free to use
+                  {t("hero.chip.free", lang)}
                 </span>
               </div>
               {/* Main Headline */}
               <h1 className="font-headline-xl text-headline-xl text-white font-bold tracking-tight max-w-4xl mx-auto leading-tight">
-                Got a message that feels off? Check it in seconds.
+                {t("hero.title", lang)}
               </h1>
               {/* Friendly Subtext */}
               <p className="font-body-lg text-body-lg text-slate-200 max-w-2xl mx-auto mt-4 leading-relaxed font-normal">
-                Upload a screenshot. AI reads it, strict rules verify it, and
-                you get a risk score, the red flags and what to do next.
+                {t("hero.subtitle", lang)}
               </p>
             </div>
           </section>
@@ -488,14 +505,20 @@ export default function HomeView() {
                         </div>
                         <div className="text-[17px] font-semibold text-[#0F172A]">
                           {selectedFiles.length > 0
-                            ? `${selectedFiles.length} ${selectedFiles.length === 1 ? "screenshot" : "screenshots"} selected`
-                            : "Drag screenshots here or click to browse"}
+                            ? t(
+                                selectedFiles.length === 1
+                                  ? "upload.selected_one"
+                                  : "upload.selected_many",
+                                lang,
+                                { count: selectedFiles.length },
+                              )
+                            : t("upload.drop_title", lang)}
                         </div>
                         <div className="text-[13px] text-[#475569] mt-1 font-normal" aria-live="polite">
                           {fileError ??
                             (selectedFiles.length > 0
-                              ? "Ready to analyze together as one conversation"
-                              : "PNG, JPG, WebP or a screen recording. Includes QR codes.")}
+                              ? t("upload.ready_hint", lang)
+                              : t("upload.helper_hint", lang))}
                         </div>
                         {selectedFiles.length > 0 ? (
                           <div
@@ -531,7 +554,7 @@ export default function HomeView() {
                                 }}
                                 className="h-16 px-3 rounded-lg border border-dashed border-indigo-300 bg-white/80 hover:bg-white text-xs font-semibold text-[#4F46E5] flex items-center justify-center transition-colors"
                               >
-                                + Add more
+                                {t("upload.add_more", lang)}
                               </button>
                             ) : null}
                           </div>
@@ -540,7 +563,7 @@ export default function HomeView() {
                           <span className="material-symbols-outlined text-[16px] text-slate-400">
                             crop
                           </span>
-                          <span>Tip: crop out anything private first, or press Ctrl+V to paste a screenshot.</span>
+                          <span>{t("upload.tip", lang)}</span>
                         </div>
                       </div>
                       {notAMessage && (
@@ -554,11 +577,10 @@ export default function HomeView() {
                             </span>
                             <div>
                               <div className="text-sm font-semibold text-[#0F172A]">
-                                That doesn&apos;t look like a message screenshot
+                                {t("upload.not_message_title", lang)}
                               </div>
                               <p className="text-xs text-[#475569] mt-0.5">
-                                Upload a screenshot of a text, chat, email, DM or payment request.
-                                We couldn&apos;t find a message or a readable QR code in this image.
+                                {t("upload.not_message_desc", lang)}
                               </p>
                             </div>
                           </div>
@@ -567,7 +589,7 @@ export default function HomeView() {
                             onClick={handleTryExample}
                             className="px-4 py-2 rounded-lg bg-white border border-amber-200 text-xs font-semibold text-[#4F46E5] hover:bg-indigo-50 transition-colors shrink-0"
                           >
-                            Try an example
+                            {t("upload.try_example", lang)}
                           </button>
                         </div>
                       )}
@@ -576,14 +598,14 @@ export default function HomeView() {
                           <span className="material-symbols-outlined text-[14px] text-[#4F46E5]">
                             public
                           </span>
-                          <span>{REGION_GUIDANCE_NOTE[region]}</span>
+                          <span>{t(`region.note.${region}`, lang)}</span>
                         </span>
                       </div>
                       <button type="button" onClick={handleAnalyze} className="w-full h-14 rounded-xl font-bold text-base bg-[#4F46E5] hover:bg-[#4338CA] text-white shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2">
                         <span>
                           {selectedFiles.length > 1
-                            ? `Analyze ${selectedFiles.length} screenshots`
-                            : "Analyze screenshot"}
+                            ? t("upload.analyze_many", lang, { count: selectedFiles.length })
+                            : t("upload.analyze_one", lang)}
                         </span>
                         <span className="material-symbols-outlined text-[20px]">
                           arrow_forward
@@ -616,11 +638,10 @@ export default function HomeView() {
                     {/* Step Progression Checklist */}
                     <div className="w-full md:w-7/12 flex flex-col justify-center py-2">
                       <div className="text-headline-sm font-headline-sm font-bold text-[#0F172A] mb-1">
-                        Scanning message...
+                        {t("scan.title", lang)}
                       </div>
                       <p className="text-body-sm font-body-sm text-[#475569] mb-6">
-                        Running verified security checks on links, tone and
-                        sender instructions.
+                        {t("scan.subtitle", lang)}
                       </p>
                       <div className="flex flex-col gap-4">
                         {/* Step 1: Done */}
@@ -632,10 +653,10 @@ export default function HomeView() {
                           </div>
                           <div className="flex flex-col">
                             <span className="text-body-sm font-body-sm font-semibold text-[#0F172A]">
-                              Reading the text
+                              {t("scan.step1.title", lang)}
                             </span>
                             <span className="text-xs text-[#475569]">
-                              OCR extraction complete
+                              {t("scan.step1.desc", lang)}
                             </span>
                           </div>
                         </div>
@@ -664,10 +685,10 @@ export default function HomeView() {
                           </div>
                           <div className="flex flex-col">
                             <span className="text-body-sm font-body-sm font-semibold text-[#0F172A]">
-                              Running rule checks
+                              {t("scan.step2.title", lang)}
                             </span>
                             <span className="text-xs text-indigo-600 font-medium">
-                              Checking domain records and payment routing
+                              {t("scan.step2.desc", lang)}
                             </span>
                           </div>
                         </div>
@@ -678,10 +699,10 @@ export default function HomeView() {
                           </div>
                           <div className="flex flex-col">
                             <span className="text-body-sm font-body-sm font-medium text-slate-700">
-                              Calculating risk
+                              {t("scan.step3.title", lang)}
                             </span>
                             <span className="text-xs text-slate-400">
-                              Compiling clear next steps
+                              {t("scan.step3.desc", lang)}
                             </span>
                           </div>
                         </div>
@@ -691,7 +712,7 @@ export default function HomeView() {
                         <span className="material-symbols-outlined text-[14px]">
                           close
                         </span>
-                        Cancel scan
+                        {t("scan.cancel", lang)}
                       </button>
                     </div>
                   </div>
@@ -703,11 +724,10 @@ export default function HomeView() {
           <section className="w-full max-w-[1200px] mx-auto px-margin py-20">
             <div className="text-center max-w-xl mx-auto mb-12">
               <h2 className="font-headline-lg text-headline-lg font-bold text-[#0F172A]">
-                Simple, transparent verification
+                {t("how.title", lang)}
               </h2>
               <p className="font-body-md text-body-md text-[#475569] mt-2">
-                Every scan follows three clear, explainable stages so you can
-                understand the verdict.
+                {t("how.subtitle", lang)}
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -719,13 +739,13 @@ export default function HomeView() {
                   </span>
                 </div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-label-sm font-label-sm mb-3">
-                  Step 1
+                  {t("how.step1.badge", lang)}
                 </div>
                 <h3 className="font-headline-sm text-headline-sm font-bold text-[#0F172A] mb-2">
-                  AI reads the screenshot
+                  {t("how.step1.title", lang)}
                 </h3>
                 <p className="font-body-md text-body-md text-[#475569] leading-relaxed">
-                  Pulls out links, payment details and pressure tactics.
+                  {t("how.step1.desc", lang)}
                 </p>
               </div>
               {/* Step 2 */}
@@ -736,13 +756,13 @@ export default function HomeView() {
                   </span>
                 </div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-label-sm font-label-sm mb-3">
-                  Step 2
+                  {t("how.step2.badge", lang)}
                 </div>
                 <h3 className="font-headline-sm text-headline-sm font-bold text-[#0F172A] mb-2">
-                  Rules verify it
+                  {t("how.step2.title", lang)}
                 </h3>
                 <p className="font-body-md text-body-md text-[#475569] leading-relaxed">
-                  Strict checks on domains, payments and fees.
+                  {t("how.step2.desc", lang)}
                 </p>
               </div>
               {/* Step 3 */}
@@ -753,13 +773,13 @@ export default function HomeView() {
                   </span>
                 </div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-label-sm font-label-sm mb-3">
-                  Step 3
+                  {t("how.step3.badge", lang)}
                 </div>
                 <h3 className="font-headline-sm text-headline-sm font-bold text-[#0F172A] mb-2">
-                  You get a plan
+                  {t("how.step3.title", lang)}
                 </h3>
                 <p className="font-body-md text-body-md text-[#475569] leading-relaxed">
-                  A risk score, red flags and what to do next.
+                  {t("how.step3.desc", lang)}
                 </p>
               </div>
             </div>
@@ -769,14 +789,14 @@ export default function HomeView() {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 pb-4 border-b border-[#E6E8F0]">
               <div>
                 <h2 className="font-headline-lg text-headline-lg font-bold text-[#0F172A]">
-                  No screenshot handy? Try an example
+                  {t("examples.title", lang)}
                 </h2>
                 <p className="font-body-md text-body-md text-[#475569] mt-1">
-                  One click. All messages are made up.
+                  {t("examples.subtitle", lang)}
                 </p>
               </div>
               <span className="text-xs text-slate-400 mt-2 sm:mt-0 font-medium">
-                Updated with current scam trends
+                {t("examples.badge", lang)}
               </span>
             </div>
             {/* 6 Interactive Demo Cards */}
@@ -1062,7 +1082,7 @@ export default function HomeView() {
                     shield
                   </span>
                 </span>
-                <span>Not everything is a scam. See a genuine bank alert</span>
+                <span>{t("examples.safe_cta", lang)}</span>
                 <span className="material-symbols-outlined text-[16px] text-slate-400">
                   arrow_forward
                 </span>
@@ -1081,7 +1101,7 @@ export default function HomeView() {
       <footer className="w-full bg-surface-container-lowest border-t border-outline-variant/30 py-space-md">
         <div className="w-full max-w-[1440px] mx-auto px-margin flex flex-col sm:flex-row items-center gap-space-xs font-body-sm text-body-sm text-secondary justify-center">
           <div className="text-center">
-            ScamLens gives guidance, not legal or financial advice.
+            {t("footer.disclaimer", lang)}
           </div>
         </div>
       </footer>

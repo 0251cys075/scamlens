@@ -76,16 +76,16 @@ const config: Config = {
         "space-md": "1rem"
       },
       "fontFamily": {
-        "headline-xl": ["Plus Jakarta Sans"],
-        "headline-lg": ["Plus Jakarta Sans"],
-        "body-lg": ["Plus Jakarta Sans"],
-        "label-md": ["Plus Jakarta Sans"],
-        "label-sm": ["Plus Jakarta Sans"],
-        "headline-sm": ["Plus Jakarta Sans"],
-        "headline-xl-mobile": ["Plus Jakarta Sans"],
-        "body-sm": ["Plus Jakarta Sans"],
-        "headline-lg-mobile": ["Plus Jakarta Sans"],
-        "body-md": ["Plus Jakarta Sans"]
+        "headline-xl": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "headline-lg": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "body-lg": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "label-md": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "label-sm": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "headline-sm": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "headline-xl-mobile": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "body-sm": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "headline-lg-mobile": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"],
+        "body-md": ["Plus Jakarta Sans", "Noto Sans Devanagari", "sans-serif"]
       },
       "fontSize": {
         "headline-xl": ["56px", { "lineHeight": "64px", "letterSpacing": "-0.02em", "fontWeight": "700" }],

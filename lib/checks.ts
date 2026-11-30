@@ -281,10 +281,13 @@ export function evaluateQrChecks(input: {
   let parserResult: "pass" | "warn" | "fail" = "pass";
   const parserEvidenceParts: string[] = [];
 
+  let parserEvidenceKey: string | undefined = "check.ev.qr_checks_pass";
+
   for (const item of items) {
     if (item.kind === "upi_mandate") {
       parserPoints = Math.max(parserPoints, 30);
       parserResult = "fail";
+      parserEvidenceKey = "check.ev.qr_checks_mandate";
       parserEvidenceParts.push("UPI mandate QR sets up a recurring debit.");
     } else if (
       item.kind === "emv_merchant" &&
@@ -292,6 +295,7 @@ export function evaluateQrChecks(input: {
     ) {
       parserPoints = Math.max(parserPoints, 15);
       if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceKey = undefined;
       parserEvidenceParts.push(
         item.warnings.find((w) => /checksum|CRC/i.test(w)) ??
           "EMVCo QR checksum mismatch.",
@@ -299,14 +303,17 @@ export function evaluateQrChecks(input: {
     } else if (item.kind === "crypto") {
       parserPoints = Math.max(parserPoints, 15);
       if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceKey = "check.ev.qr_checks_crypto";
       parserEvidenceParts.push("Crypto payments cannot be reversed.");
     } else if (item.kind === "other" && item.warnings.length > 0) {
       parserPoints = Math.max(parserPoints, 15);
       if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceKey = undefined;
       parserEvidenceParts.push(item.warnings[0]);
     } else if (item.warnings.length > 0 && item.kind !== "url") {
       parserPoints = Math.max(parserPoints, 15);
       if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceKey = undefined;
       parserEvidenceParts.push(item.warnings[0]);
     }
   }
@@ -319,6 +326,7 @@ export function evaluateQrChecks(input: {
       parserEvidenceParts.length > 0
         ? parserEvidenceParts.join(" ")
         : "QR structure and checksum checks passed.",
+    ...(parserEvidenceKey ? { evidenceKey: parserEvidenceKey } : {}),
     points: parserPoints,
   });
 
@@ -348,6 +356,7 @@ export function evaluateQrChecks(input: {
       source: "rule",
       result: "pass",
       evidence: "No suspicious QR link destination detected.",
+      evidenceKey: "check.ev.qr_dest_pass",
       points: 0,
     });
   }
@@ -357,6 +366,7 @@ export function evaluateQrChecks(input: {
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
   let mismatchEvidence: string | null = null;
+  let mismatchParams: Record<string, string> | undefined;
 
   if (referenceName.length >= 3) {
     for (const item of items) {
@@ -371,7 +381,9 @@ export function evaluateQrChecks(input: {
         !payeeToken.includes(referenceName) &&
         !referenceName.includes(payeeToken)
       ) {
-        mismatchEvidence = `QR payee "${payeeRaw}" does not match "${input.claimedBrand || input.senderHandle}".`;
+        const brandLabel = input.claimedBrand || input.senderHandle || "";
+        mismatchEvidence = `QR payee "${payeeRaw}" does not match "${brandLabel}".`;
+        mismatchParams = { payee: payeeRaw, brand: brandLabel };
         break;
       }
     }
@@ -384,6 +396,10 @@ export function evaluateQrChecks(input: {
     evidence:
       mismatchEvidence ??
       "No mismatch between QR payee and claimed brand/sender.",
+    evidenceKey: mismatchEvidence
+      ? "check.ev.qr_mismatch_fail"
+      : "check.ev.qr_mismatch_pass",
+    ...(mismatchParams ? { evidenceParams: mismatchParams } : {}),
     points: mismatchEvidence ? 20 : 0,
   });
 
@@ -400,6 +416,7 @@ export function evaluateQrChecks(input: {
       result: "fail",
       evidence:
         "This is a payment-request QR that sends money out, even though you expect to receive money, a refund, or a prize.",
+      evidenceKey: "check.ev.qr_direction_fail",
       points: 35,
     });
   } else {
@@ -410,6 +427,9 @@ export function evaluateQrChecks(input: {
       evidence: hasPaymentQr
         ? "Payment QR direction matches paying out (never scan to receive money)."
         : "QR code does not initiate a payment request.",
+      evidenceKey: hasPaymentQr
+        ? "check.ev.qr_direction_pay_pass"
+        : "check.ev.qr_direction_nopay_pass",
       points: 0,
     });
   }
@@ -454,6 +474,8 @@ export function evaluateDomainForensics(
           source: "rule",
           result: "fail",
           evidence: `Domain registered ${entry.ageDays} days ago (${entry.rootDomain})`,
+          evidenceKey: "check.ev.domain_age_days",
+          evidenceParams: { days: entry.ageDays, domain: entry.rootDomain },
           points: 30,
         };
         if (!bestAgeCheck || candidate.points > bestAgeCheck.points) {
@@ -465,6 +487,8 @@ export function evaluateDomainForensics(
           source: "rule",
           result: "warn",
           evidence: `Domain registered ${entry.ageDays} days ago (${entry.rootDomain})`,
+          evidenceKey: "check.ev.domain_age_days",
+          evidenceParams: { days: entry.ageDays, domain: entry.rootDomain },
           points: 15,
         };
         if (!bestAgeCheck || candidate.points > bestAgeCheck.points) {
@@ -484,6 +508,8 @@ export function evaluateDomainForensics(
         source: "rule",
         result: "pass",
         evidence: `Registry age couldn't be checked (${unavailable.rootDomain})`,
+        evidenceKey: "check.ev.domain_age_unavailable",
+        evidenceParams: { domain: unavailable.rootDomain },
         points: 0,
       });
     } else {
@@ -494,6 +520,8 @@ export function evaluateDomainForensics(
           source: "rule",
           result: "pass",
           evidence: `Domain registered ${oldest.ageDays} days ago (${oldest.rootDomain})`,
+          evidenceKey: "check.ev.domain_age_days",
+          evidenceParams: { days: oldest.ageDays, domain: oldest.rootDomain },
           points: 0,
         });
       }
@@ -511,6 +539,8 @@ export function evaluateDomainForensics(
       source: "rule",
       result: "fail",
       evidence: `Uses punycode / lookalike characters (${punycodeEntry.domain})`,
+      evidenceKey: "check.ev.disguised_domain",
+      evidenceParams: { domain: punycodeEntry.domain },
       points: alreadyCounted ? 0 : 25,
     });
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import { t, type LangCode } from "@/lib/i18n";
 import type { ParsedQr, ParsedQrKind } from "@/lib/paymentParsers";
 
 interface QrCardProps {
@@ -8,6 +9,7 @@ interface QrCardProps {
     intent?: "pay" | "receive" | "unsure";
   };
   onIntentChange: (intent: "pay" | "receive" | "unsure") => void;
+  lang?: LangCode;
 }
 
 const KIND_META: Record<ParsedQrKind, { label: string; badgeClass: string }> = {
@@ -39,11 +41,11 @@ const KIND_META: Record<ParsedQrKind, { label: string; badgeClass: string }> = {
 
 const INTENT_OPTIONS: Array<{
   value: "pay" | "receive" | "unsure";
-  label: string;
+  labelKey: string;
 }> = [
-  { value: "pay", label: "To pay for something" },
-  { value: "receive", label: "To receive money, a refund or a prize" },
-  { value: "unsure", label: "Not sure" },
+  { value: "pay", labelKey: "qr.intent.pay" },
+  { value: "receive", labelKey: "qr.intent.receive" },
+  { value: "unsure", labelKey: "qr.intent.unsure" },
 ];
 
 function getDisplayFields(item: ParsedQr): Array<{ label: string; value: string }> {
@@ -99,7 +101,7 @@ function getPlainSentence(item: ParsedQr): string {
   return `This QR code contains text or a device action (${item.raw.slice(0, 80)}).`;
 }
 
-export default function QrCard({ qr, onIntentChange }: QrCardProps) {
+export default function QrCard({ qr, onIntentChange, lang = "en" }: QrCardProps) {
   if (!qr || !qr.items || qr.items.length === 0) return null;
 
   const activeIntent = qr.intent ?? "unsure";
@@ -113,11 +115,12 @@ export default function QrCard({ qr, onIntentChange }: QrCardProps) {
               qr_code_2
             </span>
             <h3 className="font-headline-sm text-[17px] font-semibold text-on-surface">
-              What&apos;s inside the QR code
+              {t("qr.title", lang)}
             </h3>
           </div>
           <span className="font-label-sm text-label-sm text-on-surface-variant font-semibold">
-            {qr.items.length} {qr.items.length === 1 ? "code" : "codes"}
+            {qr.items.length}{" "}
+            {qr.items.length === 1 ? t("qr.code_one", lang) : t("qr.code_many", lang)}
           </span>
         </div>
 
@@ -181,7 +184,7 @@ export default function QrCard({ qr, onIntentChange }: QrCardProps) {
 
         <div className="pt-3 border-t border-slate-100 space-y-2">
           <div className="text-xs font-semibold text-on-surface">
-            Why were you sent this code?
+            {t("qr.question", lang)}
           </div>
           <div className="flex flex-col gap-1.5">
             {INTENT_OPTIONS.map((option) => {
@@ -198,7 +201,7 @@ export default function QrCard({ qr, onIntentChange }: QrCardProps) {
                       : "w-full text-left px-3 py-2 rounded-xl border border-slate-200 bg-white text-[#0F172A] hover:border-indigo-300 text-xs font-medium transition-colors"
                   }
                 >
-                  {option.label}
+                  {t(option.labelKey, lang)}
                 </button>
               );
             })}
