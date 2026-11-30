@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
+import Tesseract from "tesseract.js";
 import { useResult } from "@/components/ResultProvider";
 import { scoreAnalysis, type RawAnalysisResponse } from "@/lib/scoring";
 
@@ -10,7 +11,36 @@ const MAX_UPLOAD_BYTES = 3.5 * 1024 * 1024;
 const PREVIEW_MAX_DIMENSION = 420;
 const MAX_FILES = 6;
 const MAX_FILE_SIZE_BYTES = 250 * 1024 * 1024;
+const OCR_TIMEOUT_MS = 6_000;
 const ANALYZE_TIMEOUT_MS = 90_000;
+
+async function extractBrowserOcrText(files: File[]): Promise<string> {
+  const ocrPromise = (async () => {
+    const sections: string[] = [];
+    for (let i = 0; i < files.length; i++) {
+      const ocrResult = await Tesseract.recognize(files[i], "eng");
+      const trimmed = ocrResult.data.text?.trim() ?? "";
+      if (trimmed) {
+        sections.push(
+          files.length > 1
+            ? `--- Screenshot ${i + 1} ---\n${trimmed}`
+            : trimmed,
+        );
+      }
+    }
+    return sections.join("\n\n").trim();
+  })();
+
+  const timeoutPromise = new Promise<string>((resolve) => {
+    window.setTimeout(() => resolve(""), OCR_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([ocrPromise, timeoutPromise]);
+  } catch {
+    return "";
+  }
+}
 
 async function prepareImageForUpload(file: File): Promise<{
   uploadBlob: Blob;
@@ -210,9 +240,10 @@ export default function HomeView() {
     }, ANALYZE_TIMEOUT_MS);
 
     try {
-      const prepared = await Promise.all(
-        selectedFiles.map((file) => prepareImageForUpload(file)),
-      );
+      const [prepared, combinedOcrText] = await Promise.all([
+        Promise.all(selectedFiles.map((file) => prepareImageForUpload(file))),
+        extractBrowserOcrText(selectedFiles),
+      ]);
       const formData = new FormData();
       prepared.forEach(({ uploadBlob }, index) => {
         const baseName = selectedFiles[index]?.name
@@ -220,6 +251,7 @@ export default function HomeView() {
           : `screenshot-${index + 1}`;
         formData.append("images", uploadBlob, `${baseName}.jpg`);
       });
+      formData.append("ocrText", combinedOcrText);
       const previewUrls = prepared
         .map((item) => item.previewDataUrl)
         .filter(Boolean);

@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
-import path from "path";
 import { GEMINI_API_KEY } from "@/lib/config";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
-import Tesseract from "tesseract.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -102,11 +100,10 @@ export const POST = async (request: Request) => {
       }
     }
 
-    // Convert files to base64 — store both Gemini inlineData and raw base64/mimeType for Groq
+    // Convert files to base64 inlineData parts for Gemini Vision
     const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
     const contents: any[] = [];
-    const fileBase64List: { base64: string; mimeType: string }[] = [];
 
     // Add each image as inlineData
     for (const file of files) {
@@ -116,7 +113,6 @@ export const POST = async (request: Request) => {
       // Determine mime type
       const mimeType = file.type || "image/jpeg";
 
-      fileBase64List.push({ base64, mimeType });
       contents.push({
         inlineData: {
           data: base64,
@@ -277,55 +273,23 @@ export const POST = async (request: Request) => {
       }
     }
 
-    // ── OCR + Groq text fallback ──────────────────────────────────────────────
-    if (!response && process.env.GROQ_API_KEY) {
-      console.log("[analyze] Gemini unavailable, falling back to Tesseract OCR + Groq text...");
+    // ── Client-OCR + Groq text fallback ──────────────────────────────────────
+    if (!response) {
+      const ocrText = String(data.get("ocrText") || "").trim();
 
-      const workerPath = path.join(
-        process.cwd(),
-        "node_modules/tesseract.js/src/worker-script/node/index.js"
-      );
-      const ocrSections: string[] = [];
-      let meaningfulCharCount = 0;
-      let worker: Awaited<ReturnType<typeof Tesseract.createWorker>> | null = null;
-      try {
-        worker = await Tesseract.createWorker("eng", 1, { workerPath });
-        for (let i = 0; i < fileBase64List.length; i++) {
-          const { base64 } = fileBase64List[i];
-          const imageBuffer = Buffer.from(base64, "base64");
-          const ocrResult = await worker.recognize(imageBuffer);
-          const trimmed = ocrResult.data.text?.trim() ?? "";
-          meaningfulCharCount += trimmed.replace(/\s/g, "").length;
-          if (trimmed) {
-            ocrSections.push(
-              fileBase64List.length > 1
-                ? `--- Screenshot ${i + 1} ---\n${trimmed}`
-                : trimmed,
-            );
-          }
-        }
-      } catch (ocrErr) {
-        console.warn("[analyze] Tesseract OCR unavailable, skipping OCR fallback:", ocrErr);
+      if (!process.env.GROQ_API_KEY || ocrText.length === 0) {
+        console.warn(
+          `[analyze] Gemini unavailable and fallback cannot run (hasGroqKey=${Boolean(
+            process.env.GROQ_API_KEY,
+          )}, ocrChars=${ocrText.length}).`,
+        );
         return NextResponse.json(
-          {
-            error:
-              "AI service is temporarily busy due to high demand. Please retry in a few seconds.",
-          },
+          { error: "AI service is temporarily busy. Please retry in a few seconds." },
           { status: 503 },
         );
-      } finally {
-        if (worker) {
-          await worker.terminate().catch(() => {});
-        }
-      }
-      const ocrText = ocrSections.join("\n\n").trim();
-
-      // If less than 8 characters of meaningful text, it's not a message screenshot
-      if (meaningfulCharCount < 8) {
-        return NextResponse.json({ error: "not_a_message" }, { status: 422 });
       }
 
-      console.log(`[analyze] OCR extracted ${ocrText.length} chars, sending to Groq…`);
+      console.log(`[analyze] Gemini unavailable, falling back to Groq text (${ocrText.length} OCR chars)...`);
 
       const groqSystemMessage = `You are ScamLens AI. Analyze the following extracted text from a screenshot for scam indicators.
 
@@ -356,36 +320,40 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
 
       let groqRawText = "";
       for (const groqModel of groqModels) {
-        const groqRes = await fetch(
-          "https://api.groq.com/openai/v1/chat/completions",
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: groqModel,
-              temperature: 0.1,
-              response_format: { type: "json_object" },
-              messages: [
-                { role: "system", content: groqSystemMessage },
-                {
-                  role: "user",
-                  content: `Here is the extracted text from the screenshot:\n\n${ocrText}`,
-                },
-              ],
+        try {
+          const groqRes = await withTimeout(
+            fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                model: groqModel,
+                temperature: 0.1,
+                response_format: { type: "json_object" },
+                messages: [
+                  { role: "system", content: groqSystemMessage },
+                  {
+                    role: "user",
+                    content: `Here is the extracted text from the screenshot:\n\n${ocrText}`,
+                  },
+                ],
+              }),
             }),
-          }
-        );
+            10000,
+          );
 
-        if (groqRes.ok) {
-          const groqData = await groqRes.json();
-          groqRawText = groqData.choices?.[0]?.message?.content ?? "";
-          if (groqRawText) break;
-        } else {
-          const errText = await groqRes.text().catch(() => "");
-          console.warn(`[analyze] Groq model ${groqModel} failed: ${groqRes.status} ${errText}`);
+          if (groqRes.ok) {
+            const groqData = await groqRes.json();
+            groqRawText = groqData.choices?.[0]?.message?.content ?? "";
+            if (groqRawText) break;
+          } else {
+            const errText = await groqRes.text().catch(() => "");
+            console.warn(`[analyze] Groq model ${groqModel} failed: ${groqRes.status} ${errText}`);
+          }
+        } catch (groqErr: any) {
+          console.warn(`[analyze] Groq model ${groqModel} error: ${groqErr?.message ?? groqErr}`);
         }
       }
 
@@ -435,19 +403,6 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
       return NextResponse.json({ ...groqParsed, ocr_text: ocrText });
     }
     // ─────────────────────────────────────────────────────────────────────────
-
-    if (!response) {
-      if (isTransientUnavailable(lastError)) {
-        return NextResponse.json(
-          {
-            error:
-              "AI service is temporarily busy due to high demand. Please retry in a few seconds.",
-          },
-          { status: 503 }
-        );
-      }
-      throw lastError ?? new Error("All models failed");
-    }
 
     const rawResponseText =
       response.text ?? response.candidates?.[0]?.content?.parts?.[0]?.text;
