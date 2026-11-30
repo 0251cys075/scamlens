@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GEMINI_API_KEY } from "@/lib/config";
+import { parseQrPayload } from "@/lib/paymentParsers";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
@@ -36,6 +37,7 @@ const AnalysisSchema = z.object({
   next_step_prediction: z.string().nullish(),
   next_message_preview: z.string().nullish(),
   verification_question: z.string().nullish(),
+  user_expects_to_receive_money: z.boolean().nullish(),
 });
 
 type AnalysisInput = z.infer<typeof AnalysisSchema>;
@@ -152,6 +154,7 @@ export const POST = async (request: Request) => {
       - next_step_prediction: string
       - next_message_preview: string (placeholders only)
       - verification_question: string or null (impersonation or video_call_scam only)
+      - user_expects_to_receive_money: boolean — true if message claims the user will receive money (refund, prize, cashback, buyer payment)
     `;
 
     // Schema for the response - must match geminiSchema
@@ -194,6 +197,7 @@ export const POST = async (request: Request) => {
         next_step_prediction: { type: "string" },
         next_message_preview: { type: "string" },
         verification_question: { type: ["string", "null"] },
+        user_expects_to_receive_money: { type: "boolean" },
       },
       additionalProperties: false,
     };
@@ -212,6 +216,25 @@ export const POST = async (request: Request) => {
         );
       });
     }
+
+    // Parse client-decoded QR payloads safely (max 5 items, max 2KB each; never fetch URLs)
+    let qrPayloads: string[] = [];
+    try {
+      const rawQr = String(data.get("qrPayloads") || "[]");
+      const parsedQrArr = JSON.parse(rawQr);
+      if (Array.isArray(parsedQrArr)) {
+        qrPayloads = parsedQrArr
+          .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+          .slice(0, 5)
+          .map((item) => item.slice(0, 2048));
+      }
+    } catch {
+      qrPayloads = [];
+    }
+    const qrResults = qrPayloads.map((raw) => ({
+      raw,
+      parsed: parseQrPayload(raw),
+    }));
 
     function parseModelJsonResponse(
       rawText: string,
@@ -250,9 +273,11 @@ export const POST = async (request: Request) => {
         return NextResponse.json({ error: "not_a_message" }, { status: 422 });
       }
 
-      return NextResponse.json(
-        attachedOcrText ? { ...parsed, ocr_text: attachedOcrText } : parsed
-      );
+      return NextResponse.json({
+        ...parsed,
+        ...(attachedOcrText ? { ocr_text: attachedOcrText } : {}),
+        ...(qrPayloads.length > 0 ? { qrPayloads, qrResults } : {}),
+      });
     }
 
     const ocrText = String(data.get("ocrText") || "").trim();
@@ -277,7 +302,8 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
   "tactics": [{ "type": "", "quote": "", "reason": "" }],
   "next_step_prediction": "",
   "next_message_preview": "",
-  "verification_question": null
+  "verification_question": null,
+  "user_expects_to_receive_money": false
 }`;
 
     // ── 1. Primary: Ollama Cloud (Vision first, then Text if OCR >= 8 chars) ─
@@ -372,7 +398,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
     }
 
     // ── 2. Fallback: Groq Text via OCR ───────────────────────────────────────
-    if (meaningfulOcrText.length < 8) {
+    if (meaningfulOcrText.length < 8 && qrPayloads.length === 0) {
       console.warn(`[analyze] Providers failed and OCR text too short (${meaningfulOcrText.length} chars), returning 422 not_a_message.`);
       return NextResponse.json({ error: "not_a_message" }, { status: 422 });
     }

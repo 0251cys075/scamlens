@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useResult } from "@/components/ResultProvider";
+import QrCard from "@/components/QrCard";
 import { REGIONS } from "@/lib/regions";
 import type {
   AnalysisResult,
@@ -751,6 +752,9 @@ export default function ResultsView({
 ))}
 </div>
 </div>
+{result.qrResults && result.qrResults.length > 0 && (
+  <QrCard qrResults={result.qrResults} />
+)}
 </div>
 {/* RIGHT COLUMN (7/12): Clean single vertical stack (w-full, space-y-8) */}
 <div className="lg:col-span-7 flex flex-col space-y-8 w-full">

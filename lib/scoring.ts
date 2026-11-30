@@ -7,7 +7,9 @@ import type {
   Tactic,
 } from "./types";
 import { SCORING_WEIGHTS } from "./scoringConfig";
-import { evaluateKaggleThreatIntel } from "./checks";
+import { evaluateKaggleThreatIntel, evaluateQrPayloads } from "./checks";
+import { parseQrPayload } from "./paymentParsers";
+import type { ParsedQr } from "./paymentParsers";
 
 export interface RawAnalysisResponse {
   image_type?: string;
@@ -16,6 +18,8 @@ export interface RawAnalysisResponse {
   scam_kind?: ScamKind | string;
   kill_chain_stage?: KillChainStage | string | null;
   ocr_text?: string;
+  user_expects_to_receive_money?: boolean;
+  qrPayloads?: string[];
   entities?: {
     urls?: string[];
     phone_numbers?: string[];
@@ -390,7 +394,21 @@ export function scoreAnalysis(
     registerCheck(kaggleMatch.check);
   }
 
-  // 9. AI: Remaining unique high-signal tactics
+  // 9. QR code checks
+  const qrPayloadsRaw = Array.isArray(raw.qrPayloads) ? raw.qrPayloads : [];
+  const qrResults: Array<{ raw: string; parsed: ParsedQr }> = qrPayloadsRaw
+    .slice(0, 5)
+    .map((payload) => ({ raw: payload, parsed: parseQrPayload(payload) }));
+  if (qrResults.length > 0) {
+    const qrCheck = evaluateQrPayloads({
+      qrPayloads: qrPayloadsRaw,
+      userExpectsToReceiveMoney: raw.user_expects_to_receive_money ?? false,
+      claimedBrand: entities.claimed_brand,
+    });
+    if (qrCheck) registerCheck(qrCheck);
+  }
+
+  // 10. AI: Remaining unique high-signal tactics
   for (const tactic of tactics) {
     if (usedTactics.has(tactic)) continue;
     registerCheck({
@@ -470,6 +488,7 @@ export function scoreAnalysis(
     ...(senderHandle ? { senderHandle } : {}),
     ...(urls.length > 0 ? { extractedUrls: urls } : {}),
     ...(paymentHandles.length > 0 ? { paymentDetails: paymentHandles } : {}),
+    ...(qrResults.length > 0 ? { qrResults } : {}),
     tactics,
     checks: boundedChecks,
     nextStepPrediction:

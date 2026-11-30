@@ -50,6 +50,13 @@ export const demoExamples: DemoExample[] = [
     description:
       "Fake CBI or police officers keep you on a WhatsApp video call and demand money to clear an urgent legal threat.",
   },
+  {
+    id: "refund-qr-scam",
+    title: "Scan to Receive Refund QR",
+    category: "QR payment trap",
+    description:
+      "A seller sends a UPI QR code claiming you will receive a refund, but scanning it debits money from your account.",
+  },
   // Safe control example: it should score low because there is no payment
   // request, no link and no urgency.
   {

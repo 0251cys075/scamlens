@@ -53,6 +53,8 @@ export interface AnalysisResult {
   nextMessagePreview: string;
   verificationQuestion?: string;
   imageUrl: string;
+  /** Decoded QR code results, if any QR codes were found in the uploaded images. */
+  qrResults?: Array<{ raw: string; parsed: import("./paymentParsers").ParsedQr }>;
 }
 
 export interface DemoExample {

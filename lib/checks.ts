@@ -1,4 +1,5 @@
 import kaggleThreatIntel from "./kaggleThreatIntel.json";
+import { parseQrPayload } from "./paymentParsers";
 import { SCORING_WEIGHTS } from "./scoringConfig";
 import type { CheckResult, Tactic } from "./types";
 
@@ -260,6 +261,110 @@ export function buildRawAnalysisFromText(text: string): {
     tactics,
     ocr_text: text,
   };
+}
+
+export function evaluateQrPayloads(input: {
+  qrPayloads: string[];
+  userExpectsToReceiveMoney: boolean;
+  claimedBrand?: string;
+}): CheckResult | null {
+  if (!input.qrPayloads || input.qrPayloads.length === 0) return null;
+
+  let bestCheck: CheckResult | null = null;
+  const pickHigher = (candidate: CheckResult) => {
+    if (!bestCheck || candidate.points > bestCheck.points) {
+      bestCheck = candidate;
+    }
+  };
+
+  for (const raw of input.qrPayloads.slice(0, 5)) {
+    const parsed = parseQrPayload(raw);
+
+    // 1. QR payment direction (+35 pts, fail)
+    if (
+      input.userExpectsToReceiveMoney &&
+      (parsed.kind === "upi_pay" ||
+        parsed.kind === "upi_mandate" ||
+        parsed.kind === "emvco" ||
+        parsed.kind === "crypto")
+    ) {
+      pickHigher({
+        name: "QR payment direction",
+        source: "rule",
+        result: "fail",
+        evidence:
+          "Message claims you will receive money, but the QR code initiates an outgoing payment.",
+        points: 35,
+      });
+    } else if (parsed.kind === "upi_mandate") {
+      pickHigher({
+        name: "QR payment direction",
+        source: "rule",
+        result: "fail",
+        evidence:
+          "UPI mandate QR code authorizes recurring debits from your account.",
+        points: 35,
+      });
+    }
+
+    // 2. QR destination (+25 pts, fail)
+    if (parsed.kind === "url" && parsed.warnings.length > 0) {
+      pickHigher({
+        name: "QR destination",
+        source: "rule",
+        result: "fail",
+        evidence: parsed.warnings[0],
+        points: 25,
+      });
+    }
+
+    // 3. QR merchant mismatch (+20 pts, warn)
+    if (input.claimedBrand) {
+      const payeeName = (
+        parsed.fields["pn"] ||
+        parsed.fields["merchant_name"] ||
+        parsed.fields["pa"] ||
+        ""
+      )
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+      const brandToken = input.claimedBrand
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+      if (
+        brandToken.length >= 3 &&
+        payeeName.length >= 2 &&
+        !payeeName.includes(brandToken) &&
+        !brandToken.includes(payeeName)
+      ) {
+        pickHigher({
+          name: "QR merchant mismatch",
+          source: "rule",
+          result: "warn",
+          evidence: `QR payee "${parsed.fields["pn"] || parsed.fields["merchant_name"] || parsed.fields["pa"]}" does not match claimed brand "${input.claimedBrand}".`,
+          points: 20,
+        });
+      }
+    }
+
+    // 4. QR integrity (+15 pts, warn)
+    if (
+      parsed.kind === "emvco" &&
+      parsed.warnings.some((w) => /integrity check failed|CRC/i.test(w))
+    ) {
+      pickHigher({
+        name: "QR integrity",
+        source: "rule",
+        result: "warn",
+        evidence:
+          parsed.warnings.find((w) => /integrity check failed|CRC/i.test(w)) ??
+          "EMVCo QR CRC check failed.",
+        points: 15,
+      });
+    }
+  }
+
+  return bestCheck;
 }
 
 export { SCORING_WEIGHTS };

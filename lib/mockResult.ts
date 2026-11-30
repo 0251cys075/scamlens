@@ -529,6 +529,91 @@ export const mockResults: Record<string, AnalysisResult> = {
     imageUrl: "",
   },
 
+  "refund-qr-scam": {
+    isScamRelated: true,
+    confidence: 0.96,
+    scamKind: "payment_fraud",
+    scamType: "QR Code Refund Trap",
+    killChainStage: "5_payment",
+    riskScore: 85,
+    riskLabel: "Likely Scam",
+    headline: "Do not scan this QR code or enter your UPI PIN.",
+    summary:
+      "The message promises a refund, but the attached UPI QR code is an outgoing payment request that will debit money from your account.",
+    senderHandle: "fraudster@upi",
+    paymentDetails: ["fraudster@upi"],
+    qrResults: [
+      {
+        raw: "upi://pay?pa=fraudster@upi&pn=FakeRefundService&am=1&cu=INR&tn=RefundProcessingFee",
+        parsed: {
+          kind: "upi_pay",
+          fields: {
+            pa: "fraudster@upi",
+            pn: "FakeRefundService",
+            am: "1",
+            cu: "INR",
+            tn: "RefundProcessingFee",
+          },
+          warnings: [
+            "Payment QR when refund is expected — this takes money, not sends it.",
+          ],
+        },
+      },
+    ],
+    tactics: [
+      {
+        type: "Reversed payment trick",
+        quote:
+          "Your ₹2,400 refund is ready! Scan this UPI QR code and enter your PIN to receive the amount directly.",
+        reason:
+          "Scanning a UPI payment QR and entering your PIN always sends money out of your account—you never scan a QR code to receive a refund.",
+      },
+      {
+        type: "Urgency",
+        quote:
+          "Complete the scan within 10 minutes before the refund link expires.",
+        reason:
+          "A short deadline rushes you past the UPI app's debit confirmation screen.",
+      },
+    ],
+    checks: [
+      {
+        name: "QR payment direction",
+        source: "rule",
+        result: "fail",
+        evidence:
+          "Message claims you will receive money, but the QR code initiates an outgoing payment.",
+        points: 35,
+      },
+      {
+        name: "Money request",
+        source: "rule",
+        result: "fail",
+        evidence: "Uses a UPI payment QR while claiming to issue a ₹2,400 refund.",
+        points: 30,
+      },
+      {
+        name: "New payment details",
+        source: "rule",
+        result: "fail",
+        evidence: "Includes payment/account details: fraudster@upi",
+        points: 20,
+      },
+      {
+        name: "Suspicious links",
+        source: "rule",
+        result: "pass",
+        evidence: "No external web URL in the message.",
+        points: 0,
+      },
+    ],
+    nextStepPrediction:
+      "If you scan the QR and enter your UPI PIN, money will be debited from your account, and the scammer may send another higher-amount QR claiming the first 'failed'.",
+    nextMessagePreview:
+      "The ₹1 test failed—scan this new ₹2,400 QR code and enter your PIN so the refund settles immediately.",
+    imageUrl: "",
+  },
+
   "genuine-bank-alert": {
     isScamRelated: false,
     confidence: 0.95,

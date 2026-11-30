@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "r
 import { useRouter } from "next/navigation";
 import Tesseract from "tesseract.js";
 import { useResult } from "@/components/ResultProvider";
+import { decodeQrFromFiles } from "@/lib/qr";
 import { scoreAnalysis, type RawAnalysisResponse } from "@/lib/scoring";
 import type { RegionCode } from "@/lib/types";
 
@@ -258,9 +259,10 @@ export default function HomeView() {
       const prepared = await Promise.all(
         selectedFiles.map((file) => prepareImageForUpload(file)),
       );
-      const combinedOcrText = await extractBrowserOcrText(
-        prepared.map((item) => item.uploadBlob),
-      );
+      const [combinedOcrText, qrPayloads] = await Promise.all([
+        extractBrowserOcrText(prepared.map((item) => item.uploadBlob)),
+        decodeQrFromFiles(selectedFiles),
+      ]);
       const formData = new FormData();
       prepared.forEach(({ uploadBlob }, index) => {
         const baseName = selectedFiles[index]?.name
@@ -269,6 +271,7 @@ export default function HomeView() {
         formData.append("images", uploadBlob, `${baseName}.jpg`);
       });
       formData.append("ocrText", combinedOcrText);
+      formData.append("qrPayloads", JSON.stringify(qrPayloads.slice(0, 5)));
       formData.append("region", region);
       const previewUrls = prepared
         .map((item) => item.previewDataUrl)
@@ -297,7 +300,13 @@ export default function HomeView() {
         );
       }
 
-      const scored = scoreAnalysis(payload, previewUrls[0] ?? "");
+      const scored = scoreAnalysis(
+        {
+          ...payload,
+          qrPayloads: payload.qrPayloads ?? qrPayloads,
+        },
+        previewUrls[0] ?? "",
+      );
       setResult(scored, previewUrls);
       router.push("/results");
     } catch (err) {
@@ -418,7 +427,7 @@ export default function HomeView() {
                   <span className="material-symbols-outlined text-emerald-400 text-[18px]">
                     check_circle
                   </span>
-                  Screenshots are not stored
+                  Not stored on our servers (analyzed via AI)
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 text-label-sm font-label-sm shadow-sm">
                   <span className="material-symbols-outlined text-emerald-400 text-[18px]">
@@ -484,7 +493,7 @@ export default function HomeView() {
                       {fileError ??
                         (selectedFiles.length > 0
                           ? "Ready to analyze together as one conversation"
-                          : "PNG, JPG or WebP, up to 6 screenshots (250 MB each)")}
+                          : "PNG, JPG or WebP, up to 6 screenshots (250 MB each) • Includes QR codes & payment links")}
                     </div>
                     {selectedFiles.length > 0 ? (
                       <div
@@ -996,6 +1005,39 @@ export default function HomeView() {
                   <a
                     className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
                     href="/results?example=video-call-scam"
+                  >
+                    <span>Try it</span>
+                    <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
+                      arrow_forward
+                    </span>
+                  </a>
+                </div>
+              </div>
+              {/* Card 8: Scan to Receive Refund QR */}
+              <div className="group bg-surface-container-lowest rounded-[20px] p-6 shadow-sm hover:shadow-xl transition-all duration-200 -translate-y-0 hover:-translate-y-1 focus-within:ring-2 focus-within:ring-[#4F46E5] flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-rose-50 text-[#E11D48] flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[24px]">
+                        qr_code_scanner
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-[#FFF1F2] text-[#E11D48]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]"></span>
+                      QR payment trap
+                    </span>
+                  </div>
+                  <h3 className="text-[18px] font-bold text-[#0F172A] mb-2">
+                    Scan to Receive Refund QR
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-[#475569] leading-relaxed">
+                    A seller sends a UPI QR code claiming you will receive a refund, but scanning it debits money from your account.
+                  </p>
+                </div>
+                <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    className="inline-flex items-center gap-1.5 text-base font-semibold text-[#4F46E5] group-hover:text-[#4338CA] transition-colors focus:outline-none"
+                    href="/results?example=refund-qr-scam"
                   >
                     <span>Try it</span>
                     <span className="material-symbols-outlined text-[18px] transition-transform group-hover:translate-x-0.5">
