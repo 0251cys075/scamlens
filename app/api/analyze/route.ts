@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GEMINI_API_KEY } from "@/lib/config";
+import { inspectDomains } from "@/lib/domainForensics";
 import { buildStandaloneQrSummary, parseQrPayload } from "@/lib/paymentParsers";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
@@ -58,13 +59,13 @@ export const POST = async (request: Request) => {
 
     const hasValidQr = qrPayloads.length > 0;
     const qrItems = qrPayloads.map((raw) => parseQrPayload(raw));
+    const qrUrls = qrItems
+      .filter((item) => item.kind === "url" && item.fields.url)
+      .map((item) => item.fields.url);
 
-    function buildMinimalQrFallback(attachedOcrText?: string) {
+    async function buildMinimalQrFallback(attachedOcrText?: string) {
       const hasPayment = qrItems.some((item) => item.isPaymentRequest);
       const hasUrl = qrItems.some((item) => item.kind === "url");
-      const qrUrls = qrItems
-        .filter((item) => item.kind === "url" && item.fields.url)
-        .map((item) => item.fields.url);
       const qrHandles = qrItems
         .map((item) => item.fields.pa || item.fields.address || "")
         .filter(Boolean);
@@ -73,6 +74,7 @@ export const POST = async (request: Request) => {
       const parsedAmt = rawAmt ? parseFloat(rawAmt) : null;
       const currency = firstAmountStr?.fields.cu || firstAmountStr?.fields.currency || "";
       const standaloneCopy = buildStandaloneQrSummary(qrItems);
+      const domainForensics = await inspectDomains(qrUrls);
 
       return {
         is_message: true,
@@ -102,6 +104,7 @@ export const POST = async (request: Request) => {
         qrPayloads,
         qr: { items: qrItems, intent: "unsure" as const },
         isStandaloneQr: true,
+        ...(domainForensics.length > 0 ? { domainForensics } : {}),
         ...standaloneCopy,
       };
     }
@@ -279,10 +282,10 @@ export const POST = async (request: Request) => {
       });
     }
 
-    function parseModelJsonResponse(
+    async function parseModelJsonResponse(
       rawText: string,
       attachedOcrText?: string
-    ): NextResponse | null {
+    ): Promise<NextResponse | null> {
       if (!rawText) return null;
       const stripped = rawText
         .replace(/```(?:json)?/gi, "")
@@ -298,7 +301,7 @@ export const POST = async (request: Request) => {
       const jsonObj = JSON.parse(jsonSlice);
       if (jsonObj?.is_message === false || jsonObj?.image_type === "not_a_message") {
         if (hasValidQr) {
-          return NextResponse.json(buildMinimalQrFallback(attachedOcrText));
+          return NextResponse.json(await buildMinimalQrFallback(attachedOcrText));
         }
         return NextResponse.json(
           {
@@ -323,7 +326,7 @@ export const POST = async (request: Request) => {
       const parsed = AnalysisSchema.parse(normalizedObj);
       if (parsed.is_message === false || parsed.image_type === "not_a_message") {
         if (hasValidQr) {
-          return NextResponse.json(buildMinimalQrFallback(attachedOcrText));
+          return NextResponse.json(await buildMinimalQrFallback(attachedOcrText));
         }
         return NextResponse.json(
           {
@@ -333,6 +336,12 @@ export const POST = async (request: Request) => {
           { status: 422 }
         );
       }
+
+      const extractedUrls = Array.isArray(parsed.entities?.urls)
+        ? parsed.entities.urls
+        : [];
+      const combinedUrls = Array.from(new Set([...extractedUrls, ...qrUrls]));
+      const domainForensics = await inspectDomains(combinedUrls);
 
       const isStandaloneQr = hasValidQr && meaningfulOcrText.length < 8;
       const standaloneCopy = isStandaloneQr
@@ -350,6 +359,7 @@ export const POST = async (request: Request) => {
               isStandaloneQr,
             }
           : {}),
+        ...(domainForensics.length > 0 ? { domainForensics } : {}),
         ...(standaloneCopy ? standaloneCopy : {}),
       });
     }
@@ -420,7 +430,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
         if (ollamaVisionRes.ok) {
           const ollamaData = await ollamaVisionRes.json();
           const rawContent = String(ollamaData?.choices?.[0]?.message?.content ?? "");
-          const validRes = parseModelJsonResponse(rawContent, ocrText || undefined);
+          const validRes = await parseModelJsonResponse(rawContent, ocrText || undefined);
           if (validRes) return validRes;
         } else {
           const errText = await ollamaVisionRes.text().catch(() => "");
@@ -461,7 +471,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
             if (ollamaTextRes.ok) {
               const ollamaData = await ollamaTextRes.json();
               const rawContent = String(ollamaData?.choices?.[0]?.message?.content ?? "");
-              const validRes = parseModelJsonResponse(rawContent, ocrText);
+              const validRes = await parseModelJsonResponse(rawContent, ocrText);
               if (validRes) return validRes;
             } else {
               const errText = await ollamaTextRes.text().catch(() => "");
@@ -518,7 +528,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
           if (groqRes.ok) {
             const groqData = await groqRes.json();
             const rawContent = String(groqData?.choices?.[0]?.message?.content ?? "");
-            const validRes = parseModelJsonResponse(rawContent, ocrText);
+            const validRes = await parseModelJsonResponse(rawContent, ocrText);
             if (validRes) return validRes;
           } else {
             const errText = await groqRes.text().catch(() => "");
@@ -552,7 +562,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
           );
           const rawResponseText =
             geminiRes.text ?? geminiRes.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-          const validRes = parseModelJsonResponse(rawResponseText, ocrText || undefined);
+          const validRes = await parseModelJsonResponse(rawResponseText, ocrText || undefined);
           if (validRes) return validRes;
         } catch (err: any) {
           console.warn(`[analyze] ${model} failed (${err?.message ?? err}), trying next model…`);
@@ -561,7 +571,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
     }
 
     if (hasValidQr) {
-      return NextResponse.json(buildMinimalQrFallback(ocrText || undefined));
+      return NextResponse.json(await buildMinimalQrFallback(ocrText || undefined));
     }
 
     return NextResponse.json(

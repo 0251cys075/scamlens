@@ -7,7 +7,16 @@ import type {
   Tactic,
 } from "./types";
 import { SCORING_WEIGHTS } from "./scoringConfig";
-import { evaluateKaggleThreatIntel, evaluateQrChecks } from "./checks";
+import {
+  evaluateDomainForensics,
+  evaluateKaggleThreatIntel,
+  evaluateQrChecks,
+} from "./checks";
+import {
+  extractHostname,
+  getRegistrableRootDomain,
+  type DomainForensicsEntry,
+} from "./domainForensics";
 import { buildStandaloneQrSummary, parseQrPayload } from "./paymentParsers";
 import type { ParsedQr } from "./paymentParsers";
 
@@ -25,6 +34,7 @@ export interface RawAnalysisResponse {
     intent?: "pay" | "receive" | "unsure";
   };
   isStandaloneQr?: boolean;
+  domainForensics?: DomainForensicsEntry[];
   headline?: string;
   summary?: string;
   entities?: {
@@ -430,7 +440,47 @@ export function scoreAnalysis(
     }
   }
 
-  // 10. AI: Remaining unique high-signal tactics
+  // 10. Link & Domain Forensics (RDAP age + punycode/homograph)
+  const domainForensics = Array.isArray(raw.domainForensics)
+    ? raw.domainForensics
+    : [];
+  if (domainForensics.length > 0) {
+    const alreadyFlaggedHosts = new Set<string>();
+    const suspiciousLinksCheck = checks.find(
+      (c) => c.name === "Suspicious links" && c.points >= 25,
+    );
+    if (suspiciousLinksCheck) {
+      for (const u of urls) {
+        if (isSuspiciousUrl(u, entities.claimed_brand)) {
+          const h = extractHostname(u);
+          if (h) {
+            alreadyFlaggedHosts.add(h);
+            alreadyFlaggedHosts.add(getRegistrableRootDomain(h));
+          }
+        }
+      }
+    }
+    const qrDestCheck = checks.find(
+      (c) => c.name === "QR destination" && c.points >= 25,
+    );
+    if (qrDestCheck) {
+      for (const item of qrItems) {
+        if (item.kind === "url" && item.fields.host) {
+          alreadyFlaggedHosts.add(item.fields.host);
+          alreadyFlaggedHosts.add(getRegistrableRootDomain(item.fields.host));
+        }
+      }
+    }
+    const forensicsChecks = evaluateDomainForensics(
+      domainForensics,
+      alreadyFlaggedHosts,
+    );
+    for (const check of forensicsChecks) {
+      registerCheck(check);
+    }
+  }
+
+  // 11. AI: Remaining unique high-signal tactics
   for (const tactic of tactics) {
     if (usedTactics.has(tactic)) continue;
     registerCheck({
@@ -526,6 +576,7 @@ export function scoreAnalysis(
     ...(qrItems.length > 0
       ? { qr: { items: qrItems, intent: qrIntent }, isQrOnly }
       : {}),
+    ...(domainForensics.length > 0 ? { domainForensics } : {}),
     tactics,
     checks: boundedChecks,
     nextStepPrediction:

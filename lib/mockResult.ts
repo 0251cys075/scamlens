@@ -108,6 +108,18 @@ export const mockResults: Record<string, AnalysisResult> = {
     headline: "Do not click the customs link.",
     summary:
       "This SMS impersonates DHL and uses a short deadline to push you toward a lookalike payment site.",
+    extractedUrls: ["https://dhl-customs-track-in.com/pay"],
+    domainForensics: [
+      {
+        domain: "dhl-customs-track-in.com",
+        rootDomain: "dhl-customs-track-in.com",
+        status: "ok",
+        ageDays: 3,
+        isPunycode: false,
+        isLookalike: true,
+        matchedBrand: "dhl",
+      },
+    ],
     tactics: [
       {
         type: "Fake delivery notice",
@@ -118,7 +130,7 @@ export const mockResults: Record<string, AnalysisResult> = {
       },
       {
         type: "Lookalike link",
-        quote: "Pay the £2.99 release fee now at dhl-parcel-clear.com/pay",
+        quote: "Pay the £2.99 release fee now at dhl-customs-track-in.com/pay",
         reason:
           "The web address is not an official DHL domain and is designed to steal card details.",
       },
@@ -132,18 +144,18 @@ export const mockResults: Record<string, AnalysisResult> = {
     ],
     checks: [
       {
-        name: "Lookalike website",
+        name: "Domain age",
         source: "rule",
         result: "fail",
-        evidence: "Links to dhl-parcel-clear.com instead of an official DHL domain.",
+        evidence: "Domain registered 3 days ago (dhl-customs-track-in.com)",
         points: 30,
       },
       {
         name: "Suspicious links",
         source: "rule",
         result: "fail",
-        evidence: "Contains an unverified payment link in an SMS.",
-        points: 20,
+        evidence: "Links to dhl-customs-track-in.com instead of an official DHL domain.",
+        points: 25,
       },
       {
         name: "Money request",
@@ -157,7 +169,7 @@ export const mockResults: Record<string, AnalysisResult> = {
         source: "ai",
         result: "fail",
         evidence: "Threatens to return the parcel within 12 hours.",
-        points: 15,
+        points: 10,
       },
     ],
     nextStepPrediction:

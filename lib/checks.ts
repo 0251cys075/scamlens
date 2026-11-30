@@ -1,4 +1,5 @@
 import kaggleThreatIntel from "./kaggleThreatIntel.json";
+import type { DomainForensicsEntry } from "./domainForensics";
 import { parseQrPayload, type ParsedQr } from "./paymentParsers";
 import { SCORING_WEIGHTS } from "./scoringConfig";
 import type { CheckResult, Tactic } from "./types";
@@ -429,6 +430,92 @@ export function evaluateQrPayloads(input: {
     userExpectsToReceiveMoney: input.userExpectsToReceiveMoney,
     claimedBrand: input.claimedBrand,
   });
+}
+
+/**
+ * Evaluates RDAP domain age and punycode/homograph forensics into CheckResult rows.
+ * Avoids double-counting points if generic suspicious-link/QR checks already fired on the same domain.
+ */
+export function evaluateDomainForensics(
+  entries: DomainForensicsEntry[],
+  alreadyFlaggedHosts: Set<string> = new Set(),
+): CheckResult[] {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+
+  const results: CheckResult[] = [];
+
+  // 1. Domain age (pick highest-risk entry: <30d = +30, 30..180d = +15, unavailable = 0)
+  let bestAgeCheck: CheckResult | null = null;
+  for (const entry of entries) {
+    if (entry.status === "ok" && typeof entry.ageDays === "number") {
+      if (entry.ageDays < 30) {
+        const candidate: CheckResult = {
+          name: "Domain age",
+          source: "rule",
+          result: "fail",
+          evidence: `Domain registered ${entry.ageDays} days ago (${entry.rootDomain})`,
+          points: 30,
+        };
+        if (!bestAgeCheck || candidate.points > bestAgeCheck.points) {
+          bestAgeCheck = candidate;
+        }
+      } else if (entry.ageDays <= 180) {
+        const candidate: CheckResult = {
+          name: "Domain age",
+          source: "rule",
+          result: "warn",
+          evidence: `Domain registered ${entry.ageDays} days ago (${entry.rootDomain})`,
+          points: 15,
+        };
+        if (!bestAgeCheck || candidate.points > bestAgeCheck.points) {
+          bestAgeCheck = candidate;
+        }
+      }
+    }
+  }
+
+  if (bestAgeCheck) {
+    results.push(bestAgeCheck);
+  } else {
+    const unavailable = entries.find((e) => e.status === "unavailable");
+    if (unavailable) {
+      results.push({
+        name: "Domain age",
+        source: "rule",
+        result: "pass",
+        evidence: `Registry age couldn't be checked (${unavailable.rootDomain})`,
+        points: 0,
+      });
+    } else {
+      const oldest = entries[0];
+      if (oldest && typeof oldest.ageDays === "number") {
+        results.push({
+          name: "Domain age",
+          source: "rule",
+          result: "pass",
+          evidence: `Domain registered ${oldest.ageDays} days ago (${oldest.rootDomain})`,
+          points: 0,
+        });
+      }
+    }
+  }
+
+  // 2. Disguised domain (punycode / IDN homograph)
+  const punycodeEntry = entries.find((e) => e.isPunycode);
+  if (punycodeEntry) {
+    const alreadyCounted =
+      alreadyFlaggedHosts.has(punycodeEntry.domain) ||
+      alreadyFlaggedHosts.has(punycodeEntry.rootDomain);
+    results.push({
+      name: "Disguised domain",
+      source: "rule",
+      result: "fail",
+      evidence: `Uses punycode / lookalike characters (${punycodeEntry.domain})`,
+      points: alreadyCounted ? 0 : 25,
+    });
+  }
+
+  return results;
 }
 
 export { SCORING_WEIGHTS };

@@ -963,6 +963,18 @@ export default function ResultsView({
   const pointsClass = check.points > 0
     ? check.result === "warn" ? "text-amber-700" : "text-tertiary"
     : "text-on-surface-variant";
+  const isUnavailableDomainAge =
+    check.name === "Domain age" &&
+    check.evidence.startsWith("Registry age couldn't be checked");
+  const newDomainEntry =
+    check.name === "Domain age"
+      ? result.domainForensics?.find(
+          (d) =>
+            d.status === "ok" &&
+            typeof d.ageDays === "number" &&
+            d.ageDays < 30,
+        )
+      : undefined;
 
   return (
 <div key={check.name} className="py-3.5 flex items-center justify-between gap-4 w-full flex-nowrap max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
@@ -971,11 +983,25 @@ export default function ResultsView({
     <span className={`px-1.5 py-0.5 rounded text-[11px] font-label-sm font-medium ${sourceClass}`}>{check.source === "rule" ? "Rule" : "AI"}</span>
   </div>
   <div className="flex items-center gap-3 flex-1 min-w-0 max-sm:flex-wrap">
-    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-label-sm font-semibold shrink-0 ${resultStyle.badge}`}>
-      <span className="material-symbols-outlined text-[14px]">{resultStyle.icon}</span>
-      {resultStyle.label}
+    {isUnavailableDomainAge ? (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-label-sm font-semibold shrink-0 bg-slate-100 text-slate-500">
+        <span className="material-symbols-outlined text-[14px]">info</span>
+        Info
+      </span>
+    ) : (
+      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-label-sm font-semibold shrink-0 ${resultStyle.badge}`}>
+        <span className="material-symbols-outlined text-[14px]">{resultStyle.icon}</span>
+        {resultStyle.label}
+      </span>
+    )}
+    <span className={`font-body-sm text-body-sm truncate ${isUnavailableDomainAge ? "text-slate-400" : "text-on-surface-variant"}`}>
+      {check.evidence}
     </span>
-    <span className="font-body-sm text-body-sm text-on-surface-variant truncate">{check.evidence}</span>
+    {newDomainEntry ? (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF1F2] text-[#E11D48] text-[11px] font-semibold shrink-0">
+        Registered {newDomainEntry.ageDays} days ago
+      </span>
+    ) : null}
   </div>
   <div className="text-right shrink-0 w-16 max-sm:text-left max-sm:w-full">
     <span className={`font-bold tabular-nums text-[15px] ${pointsClass}`}>{check.points > 0 ? `+${check.points}` : "0"}</span>

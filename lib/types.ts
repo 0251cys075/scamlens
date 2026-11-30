@@ -1,3 +1,4 @@
+import type { DomainForensicsEntry } from "./domainForensics";
 import type { ParsedQr } from "./paymentParsers";
 
 export type RegionCode = "global" | "india" | "us" | "uk";
@@ -62,6 +63,8 @@ export interface AnalysisResult {
   };
   /** True when the uploaded image had no surrounding message text (QR-only). */
   isQrOnly?: boolean;
+  /** Safe RDAP & homograph forensics results for extracted URLs. */
+  domainForensics?: DomainForensicsEntry[];
 }
 
 export interface DemoExample {
