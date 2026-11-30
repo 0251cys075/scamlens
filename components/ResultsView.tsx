@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useResult } from "@/components/ResultProvider";
 import { REGIONS } from "@/lib/regions";
 import type {
   AnalysisResult,
@@ -215,7 +216,7 @@ export default function ResultsView({
   previewUrls,
   scanId,
 }: ResultsViewProps) {
-  const [region, setRegion] = useState<RegionCode>("global");
+  const { region, setRegion } = useResult();
   const [completedByRegion, setCompletedByRegion] = useState<
     Record<RegionCode, boolean[]>
   >(createEmptyCompletedByRegion);

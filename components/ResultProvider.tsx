@@ -8,9 +8,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AnalysisResult } from "@/lib/types";
+import type { AnalysisResult, RegionCode } from "@/lib/types";
 
 const STORAGE_KEY = "scamlens:live-result";
+const REGION_STORAGE_KEY = "scamlens_region";
+const VALID_REGIONS: ReadonlySet<RegionCode> = new Set([
+  "global",
+  "india",
+  "us",
+  "uk",
+]);
 
 type StoredPayload = {
   result: AnalysisResult;
@@ -22,6 +29,8 @@ export type ResultContextValue = {
   result: AnalysisResult | null;
   previewUrl: string | null;
   previewUrls: string[];
+  region: RegionCode;
+  setRegion: (region: RegionCode) => void;
   isHydrated: boolean;
   setResult: (
     result: AnalysisResult,
@@ -47,9 +56,19 @@ function normalizePreviewUrls(
 export function ResultProvider({ children }: { children: ReactNode }) {
   const [result, setResultState] = useState<AnalysisResult | null>(null);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [region, setRegionState] = useState<RegionCode>("global");
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
+    try {
+      const savedRegion = window.localStorage.getItem(REGION_STORAGE_KEY);
+      if (savedRegion && VALID_REGIONS.has(savedRegion as RegionCode)) {
+        setRegionState(savedRegion as RegionCode);
+      }
+    } catch {
+      // Ignore localStorage read errors.
+    }
+
     try {
       const raw = window.sessionStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -68,6 +87,16 @@ export function ResultProvider({ children }: { children: ReactNode }) {
       // Ignore sessionStorage read/parse errors.
     } finally {
       setIsHydrated(true);
+    }
+  }, []);
+
+  const setRegion = useCallback((nextRegion: RegionCode) => {
+    if (!VALID_REGIONS.has(nextRegion)) return;
+    setRegionState(nextRegion);
+    try {
+      window.localStorage.setItem(REGION_STORAGE_KEY, nextRegion);
+    } catch {
+      // Ignore localStorage write errors.
     }
   }, []);
 
@@ -107,7 +136,16 @@ export function ResultProvider({ children }: { children: ReactNode }) {
 
   return (
     <ResultContext.Provider
-      value={{ result, previewUrl, previewUrls, isHydrated, setResult, clear }}
+      value={{
+        result,
+        previewUrl,
+        previewUrls,
+        region,
+        setRegion,
+        isHydrated,
+        setResult,
+        clear,
+      }}
     >
       {children}
     </ResultContext.Provider>

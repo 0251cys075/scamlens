@@ -5,6 +5,21 @@ import { useRouter } from "next/navigation";
 import Tesseract from "tesseract.js";
 import { useResult } from "@/components/ResultProvider";
 import { scoreAnalysis, type RawAnalysisResponse } from "@/lib/scoring";
+import type { RegionCode } from "@/lib/types";
+
+const REGION_NAV_ITEMS: Array<{ code: RegionCode; label: string; dataPath: string }> = [
+  { code: "global", label: "Global", dataPath: "scamlens-scanner" },
+  { code: "india", label: "India", dataPath: "scamlens-india" },
+  { code: "us", label: "US", dataPath: "scamlens-us" },
+  { code: "uk", label: "UK", dataPath: "scamlens-uk" },
+];
+
+const REGION_GUIDANCE_NOTE: Record<RegionCode, string> = {
+  global: "Region: Global",
+  india: "Region: India — checks UPI/1930 cybercrime guidance",
+  uk: "Region: UK — checks 159 bank scam & Action Fraud guidance",
+  us: "Region: US — checks FTC & wire-fraud guidance",
+};
 
 const MAX_DIMENSION = 1400;
 const MAX_UPLOAD_BYTES = 3.5 * 1024 * 1024;
@@ -107,7 +122,7 @@ async function prepareImageForUpload(file: File): Promise<{
 
 export default function HomeView() {
   const router = useRouter();
-  const { setResult } = useResult();
+  const { setResult, region, setRegion } = useResult();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -254,6 +269,7 @@ export default function HomeView() {
         formData.append("images", uploadBlob, `${baseName}.jpg`);
       });
       formData.append("ocrText", combinedOcrText);
+      formData.append("region", region);
       const previewUrls = prepared
         .map((item) => item.previewDataUrl)
         .filter(Boolean);
@@ -357,36 +373,27 @@ export default function HomeView() {
             <nav
               className="flex items-center bg-white/10 rounded-full p-1 backdrop-blur-sm"
               data-active-classes="bg-white/20 text-white font-bold"
+              aria-label="Region selector"
             >
-              <a
-                aria-current="page"
-                className="px-3 py-1 rounded-full transition-colors bg-white/20 text-white font-bold"
-                data-path="scamlens-scanner"
-                href="#"
-              >
-                Global
-              </a>
-              <a
-                className="px-3 py-1 rounded-full text-white/70 hover:text-white font-label-sm text-label-sm transition-colors"
-                data-path="scamlens-india"
-                href="#"
-              >
-                India
-              </a>
-              <a
-                className="px-3 py-1 rounded-full text-white/70 hover:text-white font-label-sm text-label-sm transition-colors"
-                data-path="scamlens-us"
-                href="#"
-              >
-                US
-              </a>
-              <a
-                className="px-3 py-1 rounded-full text-white/70 hover:text-white font-label-sm text-label-sm transition-colors"
-                data-path="scamlens-uk"
-                href="#"
-              >
-                UK
-              </a>
+              {REGION_NAV_ITEMS.map((item) => {
+                const isActive = region === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    aria-pressed={isActive}
+                    className={
+                      isActive
+                        ? "px-3 py-1 rounded-full transition-colors bg-white/20 text-white font-bold"
+                        : "px-3 py-1 rounded-full text-white/70 hover:text-white font-label-sm text-label-sm transition-colors"
+                    }
+                    data-path={item.dataPath}
+                    onClick={() => setRegion(item.code)}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </nav>
           </div>
         </div>
@@ -552,6 +559,14 @@ export default function HomeView() {
                       </button>
                     </div>
                   )}
+                  <div className="flex items-center justify-center">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50/70 border border-indigo-100 text-xs font-medium text-slate-600">
+                      <span className="material-symbols-outlined text-[14px] text-[#4F46E5]">
+                        public
+                      </span>
+                      <span>{REGION_GUIDANCE_NOTE[region]}</span>
+                    </span>
+                  </div>
                   <button type="button" onClick={handleAnalyze} className="w-full h-14 rounded-xl font-bold text-base bg-[#4F46E5] hover:bg-[#4338CA] text-white shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2">
                     <span>
                       {selectedFiles.length > 1
