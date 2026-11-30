@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
 import { useResult } from "@/components/ResultProvider";
 import QrCard from "@/components/QrCard";
 import { REGIONS } from "@/lib/regions";
+import { recomputeQrIntent } from "@/lib/scoring";
 import type {
   AnalysisResult,
   KillChainStage,
@@ -212,12 +214,53 @@ type ResultsViewProps = {
 };
 
 export default function ResultsView({
-  result,
+  result: initialResult,
   previewUrl,
   previewUrls,
   scanId,
 }: ResultsViewProps) {
-  const { region, setRegion } = useResult();
+  const {
+    region,
+    setRegion,
+    result: contextResult,
+    previewUrls: contextPreviewUrls,
+    setResult,
+  } = useResult();
+  const [result, setLocalResult] = useState<AnalysisResult>(initialResult);
+  const [exampleQrDataUrl, setExampleQrDataUrl] = useState<string>("");
+  useEffect(() => {
+    setLocalResult(initialResult);
+  }, [initialResult]);
+
+  useEffect(() => {
+    const rawQr = initialResult.qr?.items?.[0]?.raw;
+    if (!rawQr || previewUrl || (previewUrls && previewUrls.length > 0)) {
+      setExampleQrDataUrl("");
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(rawQr, { width: 180, margin: 1 })
+      .then((url) => {
+        if (!cancelled) setExampleQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setExampleQrDataUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialResult, previewUrl, previewUrls]);
+
+  function handleQrIntentChange(intent: "pay" | "receive" | "unsure") {
+    const updated = recomputeQrIntent(result, intent);
+    setLocalResult(updated);
+    if (contextResult) {
+      setResult(
+        updated,
+        contextPreviewUrls.length > 0 ? contextPreviewUrls : previewUrl,
+      );
+    }
+  }
   const [completedByRegion, setCompletedByRegion] = useState<
     Record<RegionCode, boolean[]>
   >(createEmptyCompletedByRegion);
@@ -679,6 +722,18 @@ export default function ResultsView({
     <div className="mx-auto px-3 py-1 bg-white/70 backdrop-blur-sm rounded-md text-[11px] text-slate-600 font-medium uppercase tracking-wider">
       {SCAM_KIND_LABELS[result.scamKind]}
     </div>
+    {exampleQrDataUrl ? (
+      <div className="max-w-[75%] self-start bg-white rounded-xl rounded-tl-xs p-2.5 shadow-sm flex flex-col items-center gap-1.5">
+        <img
+          src={exampleQrDataUrl}
+          alt="Example payment QR code"
+          className="w-36 h-36 rounded-lg border border-slate-200 bg-white"
+        />
+        <span className="text-[11px] text-slate-500 font-medium">
+          Scan QR to receive refund
+        </span>
+      </div>
+    ) : null}
     {result.tactics.length > 0 ? (
       result.tactics.map((tactic, index) => (
         <div key={`${tactic.type}-${index}`} className="relative max-w-[85%] self-start bg-white rounded-xl rounded-tl-xs p-3 shadow-sm">
@@ -730,6 +785,9 @@ export default function ResultsView({
 </div>
 </div>
 </div>
+{result.qr && result.qr.items.length > 0 && (
+  <QrCard qr={result.qr} onIntentChange={handleQrIntentChange} />
+)}
 {/* Red Flags List directly beneath phone mockup */}
 <div className="max-w-[360px] mx-auto pt-2">
 <div className="flex items-center justify-between pb-3">
@@ -752,9 +810,6 @@ export default function ResultsView({
 ))}
 </div>
 </div>
-{result.qrResults && result.qrResults.length > 0 && (
-  <QrCard qrResults={result.qrResults} />
-)}
 </div>
 {/* RIGHT COLUMN (7/12): Clean single vertical stack (w-full, space-y-8) */}
 <div className="lg:col-span-7 flex flex-col space-y-8 w-full">

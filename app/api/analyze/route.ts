@@ -46,25 +46,65 @@ export const POST = async (request: Request) => {
   try {
     const data = await request.formData();
 
-    // Parse client-decoded QR payloads safely at the top (max 5 items, max 2KB each; never fetch URLs)
-    let qrPayloads: string[] = [];
-    try {
-      const rawQr = String(data.get("qrPayloads") || "[]");
-      const parsedQrArr = JSON.parse(rawQr);
-      if (Array.isArray(parsedQrArr)) {
-        qrPayloads = parsedQrArr
-          .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-          .slice(0, 5)
-          .map((item) => item.slice(0, 2048));
-      }
-    } catch {
-      qrPayloads = [];
+    // Parse client-decoded QR payloads safely at the top (max 5 items, max 2KB each; strip control chars; never fetch URLs)
+    const rawQrFields = data
+      .getAll("qr_payloads")
+      .filter((v): v is string => typeof v === "string");
+    const qrPayloads: string[] = rawQrFields
+      .map((s) => s.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 2048))
+      .filter((s) => s.length > 0)
+      .filter((s, idx, arr) => arr.indexOf(s) === idx)
+      .slice(0, 5);
+
+    const hasValidQr = qrPayloads.length > 0;
+    const qrItems = qrPayloads.map((raw) => parseQrPayload(raw));
+
+    function buildMinimalQrFallback(attachedOcrText?: string) {
+      const hasPayment = qrItems.some((item) => item.isPaymentRequest);
+      const hasUrl = qrItems.some((item) => item.kind === "url");
+      const qrUrls = qrItems
+        .filter((item) => item.kind === "url" && item.fields.url)
+        .map((item) => item.fields.url);
+      const qrHandles = qrItems
+        .map((item) => item.fields.pa || item.fields.address || "")
+        .filter(Boolean);
+      const firstAmountStr = qrItems.find((item) => item.fields.am || item.fields.amount);
+      const rawAmt = firstAmountStr?.fields.am || firstAmountStr?.fields.amount;
+      const parsedAmt = rawAmt ? parseFloat(rawAmt) : null;
+      const currency = firstAmountStr?.fields.cu || firstAmountStr?.fields.currency || "";
+      const standaloneCopy = buildStandaloneQrSummary(qrItems);
+
+      return {
+        is_message: true,
+        image_type: "qr_code",
+        confidence: 0.75,
+        visible_text_found: false,
+        scam_kind: hasPayment ? "payment_fraud" : hasUrl ? "phishing" : "other",
+        kill_chain_stage: hasPayment ? "5_payment" : "1_hook",
+        entities: {
+          urls: qrUrls,
+          phone_numbers: [],
+          payment_handles: qrHandles,
+          social_handles: [],
+          claimed_brand: "",
+          payment_requested: hasPayment,
+          amount: parsedAmt !== null && !Number.isNaN(parsedAmt) ? parsedAmt : null,
+          currency,
+          sender_email: "",
+        },
+        tactics: [],
+        next_step_prediction:
+          "Scanning this QR code will open the encoded payment or link destination directly on your device.",
+        next_message_preview: "",
+        verification_question: null,
+        user_expects_to_receive_money: false,
+        ...(attachedOcrText ? { ocr_text: attachedOcrText } : {}),
+        qrPayloads,
+        qr: { items: qrItems, intent: "unsure" as const },
+        isStandaloneQr: true,
+        ...standaloneCopy,
+      };
     }
-    const hasValidQr = Array.isArray(qrPayloads) && qrPayloads.length > 0;
-    const qrResults = qrPayloads.map((raw) => ({
-      raw,
-      parsed: parseQrPayload(raw),
-    }));
 
     const uploadedFiles = data
       .getAll("images")
@@ -256,18 +296,22 @@ export const POST = async (request: Request) => {
           : stripped;
 
       const jsonObj = JSON.parse(jsonSlice);
-      if (!hasValidQr && (jsonObj?.is_message === false || jsonObj?.image_type === "not_a_message")) {
-        return NextResponse.json({ error: "not_a_message" }, { status: 422 });
+      if (jsonObj?.is_message === false || jsonObj?.image_type === "not_a_message") {
+        if (hasValidQr) {
+          return NextResponse.json(buildMinimalQrFallback(attachedOcrText));
+        }
+        return NextResponse.json(
+          {
+            error: "not_a_message",
+            message: "We couldn't find a message or a readable QR code in this image.",
+          },
+          { status: 422 }
+        );
       }
 
       // Normalize optional alias keys cleanly into AnalysisSchema shape
       const normalizedObj = {
         ...jsonObj,
-        is_message: hasValidQr ? true : jsonObj?.is_message,
-        image_type:
-          hasValidQr && jsonObj?.image_type === "not_a_message"
-            ? "payment_request"
-            : jsonObj?.image_type,
         scam_kind: jsonObj?.scam_kind ?? jsonObj?.scam_type,
         entities: {
           ...(jsonObj?.entities ?? {}),
@@ -277,20 +321,35 @@ export const POST = async (request: Request) => {
       };
 
       const parsed = AnalysisSchema.parse(normalizedObj);
-      if (!hasValidQr && (parsed.is_message === false || parsed.image_type === "not_a_message")) {
-        return NextResponse.json({ error: "not_a_message" }, { status: 422 });
+      if (parsed.is_message === false || parsed.image_type === "not_a_message") {
+        if (hasValidQr) {
+          return NextResponse.json(buildMinimalQrFallback(attachedOcrText));
+        }
+        return NextResponse.json(
+          {
+            error: "not_a_message",
+            message: "We couldn't find a message or a readable QR code in this image.",
+          },
+          { status: 422 }
+        );
       }
 
       const isStandaloneQr = hasValidQr && meaningfulOcrText.length < 8;
       const standaloneCopy = isStandaloneQr
-        ? buildStandaloneQrSummary(qrResults.map((r) => r.parsed))
+        ? buildStandaloneQrSummary(qrItems)
         : null;
 
       return NextResponse.json({
         ...parsed,
         ...(hasValidQr ? { is_message: true } : {}),
         ...(attachedOcrText ? { ocr_text: attachedOcrText } : {}),
-        ...(hasValidQr ? { qrPayloads, qrResults, isStandaloneQr } : {}),
+        ...(hasValidQr
+          ? {
+              qrPayloads,
+              qr: { items: qrItems, intent: "unsure" as const },
+              isStandaloneQr,
+            }
+          : {}),
         ...(standaloneCopy ? standaloneCopy : {}),
       });
     }
@@ -418,7 +477,13 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
     // ── 2. Fallback: Groq Text via OCR / QR ──────────────────────────────────
     if (meaningfulOcrText.length < 8 && !hasValidQr) {
       console.warn(`[analyze] Providers failed and OCR text too short (${meaningfulOcrText.length} chars) with no QR, returning 422 not_a_message.`);
-      return NextResponse.json({ error: "not_a_message" }, { status: 422 });
+      return NextResponse.json(
+        {
+          error: "not_a_message",
+          message: "We couldn't find a message or a readable QR code in this image.",
+        },
+        { status: 422 }
+      );
     }
 
     if (process.env.GROQ_API_KEY) {
@@ -496,51 +561,7 @@ Return ONLY a JSON object with these exact fields (no markdown, no code fences):
     }
 
     if (hasValidQr) {
-      const isStandaloneQr = meaningfulOcrText.length < 8;
-      const standaloneCopy = buildStandaloneQrSummary(
-        qrResults.map((r) => r.parsed)
-      );
-      return NextResponse.json({
-        is_message: true,
-        image_type: "payment_request",
-        confidence: 0.75,
-        visible_text_found: false,
-        scam_kind: "payment_fraud",
-        kill_chain_stage: "5_payment",
-        entities: {
-          urls: qrResults
-            .filter((r) => r.parsed.kind === "url")
-            .map((r) => r.parsed.fields.url)
-            .filter(Boolean),
-          phone_numbers: [],
-          payment_handles: qrResults
-            .map((r) => r.parsed.fields.pa)
-            .filter(Boolean),
-          social_handles: [],
-          claimed_brand: "",
-          payment_requested: qrResults.some(
-            (r) =>
-              r.parsed.kind === "upi_pay" ||
-              r.parsed.kind === "upi_mandate" ||
-              r.parsed.kind === "emvco" ||
-              r.parsed.kind === "crypto"
-          ),
-          amount: null,
-          currency: "",
-          sender_email: "",
-        },
-        tactics: [],
-        next_step_prediction:
-          "Scanning this QR code will open the encoded payment or link destination directly on your device.",
-        next_message_preview: "",
-        verification_question: null,
-        user_expects_to_receive_money: false,
-        ...(ocrText ? { ocr_text: ocrText } : {}),
-        qrPayloads,
-        qrResults,
-        isStandaloneQr,
-        ...standaloneCopy,
-      });
+      return NextResponse.json(buildMinimalQrFallback(ocrText || undefined));
     }
 
     return NextResponse.json(

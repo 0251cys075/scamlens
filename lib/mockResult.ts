@@ -535,36 +535,36 @@ export const mockResults: Record<string, AnalysisResult> = {
     scamKind: "payment_fraud",
     scamType: "QR Code Refund Trap",
     killChainStage: "5_payment",
-    riskScore: 85,
+    riskScore: 90,
     riskLabel: "Likely Scam",
     headline: "Do not scan this QR code or enter your UPI PIN.",
     summary:
-      "The message promises a refund, but the attached UPI QR code is an outgoing payment request that will debit money from your account.",
-    senderHandle: "fraudster@upi",
-    paymentDetails: ["fraudster@upi"],
-    qrResults: [
-      {
-        raw: "upi://pay?pa=fraudster@upi&pn=FakeRefundService&am=1&cu=INR&tn=RefundProcessingFee",
-        parsed: {
-          kind: "upi_pay",
+      "The message promises a ₹4,999 refund, but the attached UPI QR code is an outgoing payment request to refund-desk@fakebank.",
+    senderHandle: "refund-desk@fakebank",
+    paymentDetails: ["refund-desk@fakebank"],
+    qr: {
+      items: [
+        {
+          raw: "upi://pay?pa=refund-desk@fakebank&pn=Refund%20Desk&am=4999&cu=INR&tn=Refund",
+          kind: "upi",
           fields: {
-            pa: "fraudster@upi",
-            pn: "FakeRefundService",
-            am: "1",
+            pa: "refund-desk@fakebank",
+            pn: "Refund Desk",
+            am: "4999",
             cu: "INR",
-            tn: "RefundProcessingFee",
+            tn: "Refund",
           },
-          warnings: [
-            "Payment QR when refund is expected — this takes money, not sends it.",
-          ],
+          warnings: [],
+          isPaymentRequest: true,
         },
-      },
-    ],
+      ],
+      intent: "receive",
+    },
     tactics: [
       {
         type: "Reversed payment trick",
         quote:
-          "Your ₹2,400 refund is ready! Scan this UPI QR code and enter your PIN to receive the amount directly.",
+          "Your ₹4,999 refund is ready! Scan this UPI QR code and enter your PIN to receive the amount directly.",
         reason:
           "Scanning a UPI payment QR and entering your PIN always sends money out of your account—you never scan a QR code to receive a refund.",
       },
@@ -582,35 +582,49 @@ export const mockResults: Record<string, AnalysisResult> = {
         source: "rule",
         result: "fail",
         evidence:
-          "Message claims you will receive money, but the QR code initiates an outgoing payment.",
+          "This is a payment-request QR that sends money out, even though you expect to receive money, a refund, or a prize.",
         points: 35,
       },
       {
         name: "Money request",
         source: "rule",
         result: "fail",
-        evidence: "Uses a UPI payment QR while claiming to issue a ₹2,400 refund.",
+        evidence: "Uses a UPI payment QR while claiming to issue a ₹4,999 refund.",
         points: 30,
       },
       {
         name: "New payment details",
         source: "rule",
         result: "fail",
-        evidence: "Includes payment/account details: fraudster@upi",
-        points: 20,
+        evidence: "Includes payment/account details: refund-desk@fakebank",
+        points: 25,
       },
       {
-        name: "Suspicious links",
+        name: "QR code checks",
         source: "rule",
         result: "pass",
-        evidence: "No external web URL in the message.",
+        evidence: "QR structure and checksum checks passed.",
+        points: 0,
+      },
+      {
+        name: "QR destination",
+        source: "rule",
+        result: "pass",
+        evidence: "No suspicious QR link destination detected.",
+        points: 0,
+      },
+      {
+        name: "QR merchant mismatch",
+        source: "rule",
+        result: "pass",
+        evidence: "No mismatch between QR payee and claimed brand/sender.",
         points: 0,
       },
     ],
     nextStepPrediction:
-      "If you scan the QR and enter your UPI PIN, money will be debited from your account, and the scammer may send another higher-amount QR claiming the first 'failed'.",
+      "If you scan the QR and enter your UPI PIN, ₹4,999 will be debited from your account, and the scammer may send another QR claiming the first 'failed'.",
     nextMessagePreview:
-      "The ₹1 test failed—scan this new ₹2,400 QR code and enter your PIN so the refund settles immediately.",
+      "The ₹4,999 refund test failed—scan this new QR code and enter your PIN so the refund settles immediately.",
     imageUrl: "",
   },
 

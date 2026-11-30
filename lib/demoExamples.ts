@@ -52,7 +52,7 @@ export const demoExamples: DemoExample[] = [
   },
   {
     id: "refund-qr-scam",
-    title: "Scan to Receive Refund QR",
+    title: "Scan to Receive Your Refund",
     category: "QR payment trap",
     description:
       "A seller sends a UPI QR code claiming you will receive a refund, but scanning it debits money from your account.",

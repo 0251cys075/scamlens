@@ -7,7 +7,7 @@ import type {
   Tactic,
 } from "./types";
 import { SCORING_WEIGHTS } from "./scoringConfig";
-import { evaluateKaggleThreatIntel, evaluateQrPayloads } from "./checks";
+import { evaluateKaggleThreatIntel, evaluateQrChecks } from "./checks";
 import { buildStandaloneQrSummary, parseQrPayload } from "./paymentParsers";
 import type { ParsedQr } from "./paymentParsers";
 
@@ -20,6 +20,10 @@ export interface RawAnalysisResponse {
   ocr_text?: string;
   user_expects_to_receive_money?: boolean;
   qrPayloads?: string[];
+  qr?: {
+    items?: ParsedQr[];
+    intent?: "pay" | "receive" | "unsure";
+  };
   isStandaloneQr?: boolean;
   headline?: string;
   summary?: string;
@@ -399,23 +403,31 @@ export function scoreAnalysis(
 
   // 9. QR code checks
   const qrPayloadsRaw = Array.isArray(raw.qrPayloads) ? raw.qrPayloads : [];
-  const qrResults: Array<{ raw: string; parsed: ParsedQr }> = qrPayloadsRaw
-    .slice(0, 5)
-    .map((payload) => ({ raw: payload, parsed: parseQrPayload(payload) }));
+  const qrItems: ParsedQr[] =
+    Array.isArray(raw.qr?.items) && raw.qr.items.length > 0
+      ? raw.qr.items.slice(0, 5)
+      : qrPayloadsRaw.slice(0, 5).map((payload) => parseQrPayload(payload));
+  const qrIntent: "pay" | "receive" | "unsure" = raw.qr?.intent ?? "unsure";
   const meaningfulOcr = (raw.ocr_text ?? "")
     .replace(/---\s*Screenshot\s*\d+\s*---/g, "")
     .trim();
-  const isStandaloneQr = Boolean(
-    raw.isStandaloneQr ?? (qrResults.length > 0 && meaningfulOcr.length < 8),
+  const isQrOnly = Boolean(
+    raw.isStandaloneQr ??
+      (qrItems.length > 0 &&
+        (raw.image_type === "qr_code" ||
+          (meaningfulOcr.length < 8 && tactics.length === 0))),
   );
-  if (qrResults.length > 0) {
-    const qrCheck = evaluateQrPayloads({
-      qrPayloads: qrPayloadsRaw,
+  if (qrItems.length > 0) {
+    const qrChecks = evaluateQrChecks({
+      qrItems,
+      intent: qrIntent,
       userExpectsToReceiveMoney: raw.user_expects_to_receive_money ?? false,
       claimedBrand: entities.claimed_brand,
-      isStandaloneQr,
+      senderHandle: entities.sender_email,
     });
-    if (qrCheck) registerCheck(qrCheck);
+    for (const check of qrChecks) {
+      registerCheck(check);
+    }
   }
 
   // 10. AI: Remaining unique high-signal tactics
@@ -448,8 +460,8 @@ export function scoreAnalysis(
   }
 
   const standaloneQrCopy =
-    isStandaloneQr && qrResults.length > 0
-      ? buildStandaloneQrSummary(qrResults.map((r) => r.parsed))
+    isQrOnly && qrItems.length > 0
+      ? buildStandaloneQrSummary(qrItems)
       : null;
 
   const headline =
@@ -511,7 +523,9 @@ export function scoreAnalysis(
     ...(senderHandle ? { senderHandle } : {}),
     ...(urls.length > 0 ? { extractedUrls: urls } : {}),
     ...(paymentHandles.length > 0 ? { paymentDetails: paymentHandles } : {}),
-    ...(qrResults.length > 0 ? { qrResults } : {}),
+    ...(qrItems.length > 0
+      ? { qr: { items: qrItems, intent: qrIntent }, isQrOnly }
+      : {}),
     tactics,
     checks: boundedChecks,
     nextStepPrediction:
@@ -525,5 +539,76 @@ export function scoreAnalysis(
         : "",
     ...(verificationQuestion ? { verificationQuestion } : {}),
     imageUrl: previewUrl,
+  };
+}
+
+/**
+ * Recomputes the score and QR payment direction check in the browser when the
+ * user selects their intent ("pay" | "receive" | "unsure") inside QrCard.
+ */
+export function recomputeQrIntent(
+  result: AnalysisResult,
+  intent: "pay" | "receive" | "unsure",
+): AnalysisResult {
+  if (!result.qr || result.qr.items.length === 0) return result;
+
+  const updatedQrChecks = evaluateQrChecks({
+    qrItems: result.qr.items,
+    intent,
+    senderHandle: result.senderHandle,
+  });
+  const directionCheck = updatedQrChecks.find(
+    (c) => c.name === "QR payment direction",
+  );
+
+  const rawChecks = result.checks.map((c) => {
+    if (c.name === "QR payment direction" && directionCheck) {
+      return directionCheck;
+    }
+    return c;
+  });
+
+  if (
+    directionCheck &&
+    !rawChecks.some((c) => c.name === "QR payment direction")
+  ) {
+    rawChecks.push(directionCheck);
+  }
+
+  let remainingBudget = 100;
+  const boundedChecks = rawChecks.map((check) => {
+    const allowedPoints = Math.min(check.points, remainingBudget);
+    remainingBudget -= allowedPoints;
+    return { ...check, points: allowedPoints };
+  });
+
+  const riskScore = boundedChecks.reduce((sum, c) => sum + c.points, 0);
+  let riskLabel: RiskLabel = "Safe";
+  if (riskScore >= 70) riskLabel = "Likely Scam";
+  else if (riskScore >= 30) riskLabel = "Suspicious";
+
+  const headline = result.isQrOnly
+    ? buildStandaloneQrSummary(result.qr.items).headline
+    : riskLabel === "Safe"
+      ? "This message looks safe."
+      : riskLabel === "Suspicious"
+        ? "Check before you reply."
+        : result.scamKind === "video_call_scam"
+          ? "Hang up immediately — police and courts never conduct 'digital arrests' over video calls."
+          : "Do not send any money.";
+
+  const summary = result.isQrOnly
+    ? buildStandaloneQrSummary(result.qr.items).summary
+    : result.summary;
+
+  return {
+    ...result,
+    qr: { ...result.qr, intent },
+    checks: boundedChecks,
+    riskScore,
+    riskLabel,
+    isScamRelated: riskScore >= 30,
+    headline,
+    summary,
   };
 }

@@ -1,5 +1,5 @@
 import kaggleThreatIntel from "./kaggleThreatIntel.json";
-import { parseQrPayload } from "./paymentParsers";
+import { parseQrPayload, type ParsedQr } from "./paymentParsers";
 import { SCORING_WEIGHTS } from "./scoringConfig";
 import type { CheckResult, Tactic } from "./types";
 
@@ -263,144 +263,172 @@ export function buildRawAnalysisFromText(text: string): {
   };
 }
 
-export function evaluateQrPayloads(input: {
-  qrPayloads: string[];
-  userExpectsToReceiveMoney: boolean;
+export function evaluateQrChecks(input: {
+  qrItems: ParsedQr[];
+  intent?: "pay" | "receive" | "unsure";
+  userExpectsToReceiveMoney?: boolean;
   claimedBrand?: string;
-  isStandaloneQr?: boolean;
-}): CheckResult | null {
-  if (!input.qrPayloads || input.qrPayloads.length === 0) return null;
+  senderHandle?: string;
+}): CheckResult[] {
+  const items = input.qrItems ?? [];
+  if (items.length === 0) return [];
 
-  let bestCheck: CheckResult | null = null;
-  const pickHigher = (candidate: CheckResult) => {
-    if (!bestCheck || candidate.points > bestCheck.points) {
-      bestCheck = candidate;
-    }
-  };
+  const results: CheckResult[] = [];
 
-  for (const raw of input.qrPayloads.slice(0, 5)) {
-    const parsed = parseQrPayload(raw);
+  // 1. "QR code checks": parser warnings (bad checksum +15, mandate +30, other warnings +15)
+  let parserPoints = 0;
+  let parserResult: "pass" | "warn" | "fail" = "pass";
+  const parserEvidenceParts: string[] = [];
 
-    // 1. QR payment direction (+35 pts, or +75 pts for standalone mandate/crypto)
-    if (parsed.kind === "upi_mandate") {
-      pickHigher({
-        name: "QR payment direction",
-        source: "rule",
-        result: "fail",
-        evidence:
-          "UPI mandate QR code authorizes recurring debits from your account.",
-        points: input.isStandaloneQr ? 75 : 35,
-      });
+  for (const item of items) {
+    if (item.kind === "upi_mandate") {
+      parserPoints = Math.max(parserPoints, 30);
+      parserResult = "fail";
+      parserEvidenceParts.push("UPI mandate QR sets up a recurring debit.");
     } else if (
-      input.userExpectsToReceiveMoney &&
-      (parsed.kind === "upi_pay" ||
-        parsed.kind === "emvco" ||
-        parsed.kind === "crypto")
+      item.kind === "emv_merchant" &&
+      item.warnings.some((w) => /checksum|CRC/i.test(w))
     ) {
-      pickHigher({
-        name: "QR payment direction",
-        source: "rule",
-        result: "fail",
-        evidence:
-          "Message claims you will receive money, but the QR code initiates an outgoing payment.",
-        points: 35,
-      });
+      parserPoints = Math.max(parserPoints, 15);
+      if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceParts.push(
+        item.warnings.find((w) => /checksum|CRC/i.test(w)) ??
+          "EMVCo QR checksum mismatch.",
+      );
+    } else if (item.kind === "crypto") {
+      parserPoints = Math.max(parserPoints, 15);
+      if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceParts.push("Crypto payments cannot be reversed.");
+    } else if (item.kind === "other" && item.warnings.length > 0) {
+      parserPoints = Math.max(parserPoints, 15);
+      if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceParts.push(item.warnings[0]);
+    } else if (item.warnings.length > 0 && item.kind !== "url") {
+      parserPoints = Math.max(parserPoints, 15);
+      if (parserResult === "pass") parserResult = "warn";
+      parserEvidenceParts.push(item.warnings[0]);
     }
+  }
 
-    // 2. QR destination (+25 pts, or +75 pts for standalone suspicious URL QR)
-    if (parsed.kind === "url" && parsed.warnings.length > 0) {
-      pickHigher({
-        name: "QR destination",
-        source: "rule",
-        result: "fail",
-        evidence: parsed.warnings[0],
-        points: input.isStandaloneQr ? 75 : 25,
-      });
-    }
+  results.push({
+    name: "QR code checks",
+    source: "rule",
+    result: parserResult,
+    evidence:
+      parserEvidenceParts.length > 0
+        ? parserEvidenceParts.join(" ")
+        : "QR structure and checksum checks passed.",
+    points: parserPoints,
+  });
 
-    // 3. QR merchant mismatch (+20 pts, warn)
-    if (input.claimedBrand) {
-      const payeeName = (
-        parsed.fields["pn"] ||
-        parsed.fields["merchant_name"] ||
-        parsed.fields["pa"] ||
-        ""
-      )
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "");
-      const brandToken = input.claimedBrand
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "");
+  // 2. "QR destination": lookalike, shortener, raw IP, or punycode URL (+25)
+  const riskyUrlItem = items.find(
+    (item) =>
+      item.kind === "url" &&
+      item.warnings.some((w) =>
+        /Shortened URL|Raw IP|Punycode|Suspicious or lookalike|Non-HTTPS/i.test(w),
+      ),
+  );
+  if (riskyUrlItem) {
+    const destWarning =
+      riskyUrlItem.warnings.find((w) =>
+        /Shortened URL|Raw IP|Punycode|Suspicious or lookalike/i.test(w),
+      ) ?? riskyUrlItem.warnings[0];
+    results.push({
+      name: "QR destination",
+      source: "rule",
+      result: "fail",
+      evidence: destWarning,
+      points: 25,
+    });
+  } else {
+    results.push({
+      name: "QR destination",
+      source: "rule",
+      result: "pass",
+      evidence: "No suspicious QR link destination detected.",
+      points: 0,
+    });
+  }
+
+  // 3. "QR merchant mismatch": payee or merchant name does not match claimed brand or sender (+20)
+  const referenceName = (input.claimedBrand || input.senderHandle || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  let mismatchEvidence: string | null = null;
+
+  if (referenceName.length >= 3) {
+    for (const item of items) {
+      const payeeRaw =
+        item.fields["pn"] ||
+        item.fields["merchant_name"] ||
+        item.fields["pa"] ||
+        "";
+      const payeeToken = payeeRaw.toLowerCase().replace(/[^a-z0-9]/g, "");
       if (
-        brandToken.length >= 3 &&
-        payeeName.length >= 2 &&
-        !payeeName.includes(brandToken) &&
-        !brandToken.includes(payeeName)
+        payeeToken.length >= 2 &&
+        !payeeToken.includes(referenceName) &&
+        !referenceName.includes(payeeToken)
       ) {
-        pickHigher({
-          name: "QR merchant mismatch",
-          source: "rule",
-          result: "warn",
-          evidence: `QR payee "${parsed.fields["pn"] || parsed.fields["merchant_name"] || parsed.fields["pa"]}" does not match claimed brand "${input.claimedBrand}".`,
-          points: 20,
-        });
-      }
-    }
-
-    // 4. QR integrity (+15 pts, or +75 pts for standalone tampered EMVCo)
-    if (
-      parsed.kind === "emvco" &&
-      parsed.warnings.some((w) => /integrity check failed|CRC/i.test(w))
-    ) {
-      pickHigher({
-        name: "QR integrity",
-        source: "rule",
-        result: input.isStandaloneQr ? "fail" : "warn",
-        evidence:
-          parsed.warnings.find((w) => /integrity check failed|CRC/i.test(w)) ??
-          "EMVCo QR CRC check failed.",
-        points: input.isStandaloneQr ? 75 : 15,
-      });
-    }
-
-    // 5. Standalone QR defaults when there is no surrounding chat text
-    if (input.isStandaloneQr) {
-      if (parsed.kind === "crypto") {
-        pickHigher({
-          name: "Standalone crypto QR",
-          source: "rule",
-          result: "fail",
-          evidence:
-            "Standalone crypto payment QR — transfers are irreversible once sent.",
-          points: 75,
-        });
-      } else if (parsed.kind === "upi_pay" || parsed.kind === "emvco") {
-        const payee =
-          parsed.fields["pn"] ||
-          parsed.fields["pa"] ||
-          parsed.fields["merchant_name"] ||
-          "an external account";
-        pickHigher({
-          name: "Standalone payment QR",
-          source: "rule",
-          result: "warn",
-          evidence: `Initiates an outgoing payment to ${payee}. Never scan it if someone promised you a refund, prize, or payment.`,
-          points: 50,
-        });
-      } else if (parsed.kind === "url" || parsed.kind === "unknown") {
-        pickHigher({
-          name: "Standalone QR code",
-          source: "rule",
-          result: "warn",
-          evidence:
-            "Standalone QR code with no surrounding message context — verify the sender before opening.",
-          points: 35,
-        });
+        mismatchEvidence = `QR payee "${payeeRaw}" does not match "${input.claimedBrand || input.senderHandle}".`;
+        break;
       }
     }
   }
 
-  return bestCheck;
+  results.push({
+    name: "QR merchant mismatch",
+    source: "rule",
+    result: mismatchEvidence ? "warn" : "pass",
+    evidence:
+      mismatchEvidence ??
+      "No mismatch between QR payee and claimed brand/sender.",
+    points: mismatchEvidence ? 20 : 0,
+  });
+
+  // 4. "QR payment direction": payment-request QR AND (intent === "receive" OR AI says sender promises money/refund/prize) (+35)
+  const hasPaymentQr = items.some((item) => item.isPaymentRequest);
+  const expectsReceive =
+    input.intent === "receive" ||
+    (input.intent !== "pay" && Boolean(input.userExpectsToReceiveMoney));
+
+  if (hasPaymentQr && expectsReceive) {
+    results.push({
+      name: "QR payment direction",
+      source: "rule",
+      result: "fail",
+      evidence:
+        "This is a payment-request QR that sends money out, even though you expect to receive money, a refund, or a prize.",
+      points: 35,
+    });
+  } else {
+    results.push({
+      name: "QR payment direction",
+      source: "rule",
+      result: "pass",
+      evidence: hasPaymentQr
+        ? "Payment QR direction matches paying out (never scan to receive money)."
+        : "QR code does not initiate a payment request.",
+      points: 0,
+    });
+  }
+
+  return results;
+}
+
+export function evaluateQrPayloads(input: {
+  qrPayloads: string[];
+  userExpectsToReceiveMoney: boolean;
+  claimedBrand?: string;
+  intent?: "pay" | "receive" | "unsure";
+}): CheckResult[] {
+  const qrItems = (input.qrPayloads ?? []).slice(0, 5).map(parseQrPayload);
+  return evaluateQrChecks({
+    qrItems,
+    intent: input.intent,
+    userExpectsToReceiveMoney: input.userExpectsToReceiveMoney,
+    claimedBrand: input.claimedBrand,
+  });
 }
 
 export { SCORING_WEIGHTS };

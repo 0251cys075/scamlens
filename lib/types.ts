@@ -1,3 +1,5 @@
+import type { ParsedQr } from "./paymentParsers";
+
 export type RegionCode = "global" | "india" | "us" | "uk";
 
 export type RiskLabel = "Safe" | "Suspicious" | "Likely Scam";
@@ -53,8 +55,13 @@ export interface AnalysisResult {
   nextMessagePreview: string;
   verificationQuestion?: string;
   imageUrl: string;
-  /** Decoded QR code results, if any QR codes were found in the uploaded images. */
-  qrResults?: Array<{ raw: string; parsed: import("./paymentParsers").ParsedQr }>;
+  /** Decoded QR code items and user intent. */
+  qr?: {
+    items: ParsedQr[];
+    intent?: "pay" | "receive" | "unsure";
+  };
+  /** True when the uploaded image had no surrounding message text (QR-only). */
+  isQrOnly?: boolean;
 }
 
 export interface DemoExample {
