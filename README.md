@@ -1,102 +1,90 @@
 # ScamLens
 
-> **SLAY HACKS 2026 Submission** — AI-powered multi-screenshot & video-call scam detector with deterministic rule verification and region-specific emergency recovery.
+> **SLAY HACKS 2026 Submission** — AI-powered multi-screenshot & video-call scam verification platform with deterministic rule checks and region-specific emergency recovery.
 
-- **Live Demo URL:** `[TBD — Add Vercel deployment URL after deploy]`
-- **Demo Video Link:** `[TBD — Add Devpost / YouTube walkthrough URL]`
+- **Live Demo:** [https://scamlens-nu.vercel.app/](https://scamlens-nu.vercel.app/)
+- **Source Code:** [https://github.com/0251cys075/scamlens](https://github.com/0251cys075/scamlens)
+- **Demo Video:** `[Add YouTube / Loom link here]` *(2–4 minute walkthrough)*
 - **Screenshots Directory:** [`docs/screenshots/`](./docs/screenshots/)
 
 ---
 
-## Overview
+## 1. Project Overview
 
-**ScamLens** helps everyday users check suspicious messages, links, payment requests, and live video-call threats in seconds—without needing an account or storing private screenshots on a server.
+**ScamLens** is an AI-powered scam verification platform that inspects single or multiple message and video-call screenshots in seconds—without requiring user accounts or storing uploaded images on a server.
 
-Upload up to **6 screenshots** (or press **`Ctrl+V`** to paste directly from clipboard), and ScamLens reads the conversation as a single continuous thread, verifies red flags with deterministic security rules + real-world Kaggle threat intelligence, scores the threat from **0–100**, predicts the scammer's next move, and guides the user through region-specific emergency recovery.
+Users can upload, drag-and-drop, or press **`Ctrl+V`** to paste up to **6 screenshots** at once. ScamLens reads the full thread, verifies suspicious claims with deterministic security rules and real-world Kaggle threat intelligence, assigns an explainable **0–100 risk score**, highlights exact red-flag quotes, predicts the scammer's next move, and provides region-specific emergency recovery steps.
 
 ---
 
-## Problem & Solution
+## 2. Problem & Solution
 
 ### The Problem
-Scammers no longer rely on obvious spelling mistakes in emails. Today's fastest-growing scams hit people across **WhatsApp, SMS, Telegram, email, and live video calls**:
+Scammers have moved beyond obvious typo-filled emails to fast-moving social engineering attacks across **WhatsApp, SMS, Telegram, email, and live video calls**:
 - **WhatsApp / SMS Smishing & Family Impersonation:** *"Hi Mum, dropped my phone, send money to this new account today."*
-- **UPI & Bank Payment Fraud:** Collect-request traps, fake refund fees, and spoofed KYC alerts.
-- **Fake Delivery & Customs Links:** Shortened or lookalike URLs demanding small clearance fees.
-- **"Digital Arrest" Video Call Scams:** Fraudsters impersonating CBI, Police, RBI, Customs, or tax officials on WhatsApp/FaceTime/Zoom, demanding victims stay on camera and wire money to "verification accounts."
+- **Fake Delivery & Customs Links:** Shortened or lookalike URLs (e.g., spoofed DHL parcel notices) asking for small clearance fees.
+- **UPI Collect Traps & Payment-Detail Swaps:** Fraudulent refund requests, new bank/sort-code/UPI handles, and spoofed KYC notices.
+- **"Digital Arrest" & Fake Police Video Calls:** Attackers impersonating CBI, Police, RBI, Customs, or tax officials on WhatsApp/FaceTime/Zoom, pressuring victims to stay on camera and transfer money to fake "verification accounts."
 
-Existing security tools either require copying raw links blindly or give opaque "high risk" warnings with zero actionable help once someone has already clicked or paid.
+Most tools either require users to copy-paste raw phishing links manually or output an opaque "high risk" warning without telling victims what to do if they already clicked or transferred funds.
 
 ### The ScamLens Solution
 **"AI reads it. Rules verify it."**
-1. **Multimodal Thread Extraction:** Reads 1–6 chat or video-call screenshots together as one continuous conversation.
-2. **Deterministic Verification:** Scores concrete rules (`Money request`, `Authority impersonation`, `New payment details`, `Suspicious links`, `Isolation & coercion`, `Avoids calling`, `Urgency`, plus Kaggle domain/phrase matches) so points are transparent, deduplicated, and explainable.
-3. **Actionable Recovery:** Gives victims immediate verification checks, click-to-call national fraud helplines (`1930` India, `159` / `0300 123 2040` UK, FTC `ReportFraud.ftc.gov` US), call scripts, and a formatted plain-text incident summary ready to paste into bank dispute forms.
+1. **Multimodal Thread Extraction:** Reads 1–6 chat, payment, email, or video-call screenshots together as one continuous conversation.
+2. **Transparent Deterministic Verification:** Evaluates concrete security signals (`Money request`, `Authority impersonation`, `New payment details`, `Suspicious links`, `Isolation & coercion`, `Avoids calling`, `Urgency`, plus Kaggle threat-intel matches) into a clear, deduplicated **0–100** score.
+3. **Interactive Recovery Guidance:** Equips users with a 3-second verification question (for impersonation scams), direct `tel:` links and fraud reporting portals for their region, a copyable **Freeze / Fraud Script**, and a formatted plain-text **Incident Summary** ready for bank dispute forms.
 
 ---
 
-## AI & Hybrid Architecture
+## 3. AI & Hybrid Architecture
 
-ScamLens uses a resilient **two-tier multimodal + deterministic verification pipeline** so scans stay fast even under upstream API rate limits or `503` high-demand spikes:
+ScamLens pairs low-latency multimodal vision extraction with a client-side OCR + LLM fallback and deterministic rule scoring so analysis stays fast and reliable under serverless constraints and upstream API spikes:
 
 ```text
 [1–6 Screenshots (Upload / Drop / Ctrl+V)]
         │  Client-side Canvas Resize (max 1400px JPEG)
+        │  + Client-side Tesseract.js WebAssembly OCR (10s safety timeout)
         ▼
-POST /api/analyze
+POST /api/analyze (Vercel Node.js Serverless, maxDuration = 60s)
   ├─► Primary: Gemini Vision (gemini-3.8-flash → gemini-4-hydrogen, 4s timeout/model)
-  │     └─ Strict JSON schema + non-message rejection (HTTP 422)
+  │     └─ Structured JSON extraction + non-message rejection (HTTP 422)
   │
   └─► Automatic Fallback (on timeout / 429 / 503):
-        ├─ Tesseract.js (server-side OCR across all screenshots in sequence)
+        ├─ Rejects non-text images (< 8 OCR chars → HTTP 422 not_a_message)
         └─ Groq Text Inference (openai/gpt-oss-120b → qwen/qwen3.8-27b, JSON mode)
         │
         ▼
-Client Scoring & Threat Intel Engine (lib/scoring.ts + lib/checks.ts)
-  ├─ Deterministic rules & weights (lib/scoringConfig.ts)
-  ├─ Case-insensitive tactic deduplication (no double-counted points)
-  └─ Compact Threat Intel lookup (lib/kaggleThreatIntel.json, 31.1 KB)
-        │  (350 scam domains + 140 high-risk smishing/delivery/UPI/coercion phrases)
+Deterministic Rule & Scoring Engine (lib/checks.ts + lib/scoring.ts)
+  ├─ Evaluates lookalike domains, URL shorteners, urgency, money requests,
+  │  new payment details, avoids calling, authority impersonation & isolation coercion
+  ├─ Deduplicates tactics (case-insensitive) & scores 0–100:
+  │  0–30 Safe · 31–65 Suspicious · 66–100 Likely Scam
+  └─ Checks URLs & extracted text against Kaggle Threat Intel (lib/kaggleThreatIntel.json)
+        │
         ▼
-[/results] Explainable Verdict, Kill-Chain Timeline & Recovery Tracker
+[/results] Verdict Gauge, Kill-Chain Timeline & Interactive Recovery Tracker
 ```
 
-### Offline Threat-Intelligence Calibration
-Running [`scripts/process-kaggle.mjs`](./scripts/process-kaggle.mjs) processes raw Kaggle datasets (`internet_scams_archive.csv`, `spam-ham v2.csv`, and `master_cleaned_dataset_with_synthetic.csv`) offline into a compact **31.1 KB** lookup file ([`lib/kaggleThreatIntel.json`](./lib/kaggleThreatIntel.json)) kept in the repo so Vercel/local builds stay fast without shipping multi-megabyte raw CSVs.
-
-Offline benchmark on messaging datasets using [`lib/checks.ts`](./lib/checks.ts) + [`lib/scoring.ts`](./lib/scoring.ts):
-- **`internet_scams_archive.csv` (24,000 rows):** `74.18%` scam detection rate · `0.00%` safe false-positive rate (`0 / 6,080` benign messages)
-- **`spam-ham v2.csv` (5,572 rows):** `0.68%` safe false-positive rate (`33 / 4,825` ham messages)
+- **Multimodal AI Extraction (`app/api/analyze/route.ts`):** Uses Gemini Vision (`gemini-3.8-flash` / `gemini-4-hydrogen`) for direct visual and textual understanding across multi-screenshot threads, with an automatic client-side `tesseract.js` WebAssembly OCR + Groq (`openai/gpt-oss-120b` / `qwen/qwen3.8-27b`) text fallback when Gemini is unavailable.
+- **Deterministic Rule & Scoring Engine (`lib/checks.ts`, `lib/scoring.ts`, `lib/scoringConfig.ts`):** Verifies lookalike domains, suspicious TLDs, URL shorteners, urgency, authority impersonation, isolation coercion, avoids calling, money requests, and new payment/UPI/bank details on an explainable 0–100 scale (`0–30 Safe`, `31–65 Suspicious`, `66–100 Likely Scam`).
+- **Kaggle Threat Intelligence Calibration (`lib/kaggleThreatIntel.json`):** A compact **31.1 KB** lookup table (**350 scam domains** and **140 high-risk phrases**) compiled offline via [`scripts/process-kaggle.mjs`](./scripts/process-kaggle.mjs) from real-world Kaggle SMS spam and internet scam datasets (`internet_scams_archive.csv`: `74.18%` detection rate with `0.00%` safe false-positive rate across 6,080 benign messages; `spam-ham v2.csv`: `0.68%` safe false-positive rate across 4,825 ham messages).
 
 ---
 
-## Features
+## 4. Key Features
 
-- **Multi-Image Upload & `Ctrl+V` Paste:** Upload, drag-and-drop, or paste **1 to 6 screenshots** at once (PNG, JPG, WebP up to 250 MB each, compressed client-side), manage thumbnails with `×` remove buttons, and switch between uploaded screenshots on `/results`.
-- **Video Call / "Digital Arrest" Detection:** Recognizes WhatsApp/FaceTime/Skype/Zoom call screenshots and scores `authority_impersonation` (`+30`) and `isolation_coercion` (`+20`).
-- **0–100 Explainable Risk Gauge & Score Breakdown:** Categorizes messages as `Safe` (`0–30`), `Suspicious` (`31–65`), or `Likely Scam` (`66–100`) with a stacked bar and line-item rule/AI evidence table.
-- **5-Stage Kill-Chain Tracker & Next-Move Prediction:** Maps the scam across `Hook → Trust → Urgency → Isolation → Payment` and previews what the scammer is likely to demand next.
-- **3-Second Verification Check:** For family/authority impersonation scams, generates a one-click copyable question only the real person would know.
-- **Interactive Region-Aware Recovery Tracker:** Persists step progress in `sessionStorage` per scan ID, provides direct `tel:` links (`1930` India, `159` / `0300 123 2040` UK, `1-877-382-4357` US), portal links (`cybercrime.gov.in`, `actionfraud.police.uk`, `reportfraud.ftc.gov`), a custom **Freeze / Fraud Script**, and a **Copy Incident Summary** export.
-- **8 Built-in Interactive Examples:** Test every major scam pattern (including Fake Police / Digital Arrest Video Call and a Safe Genuine Bank Alert control) with one click.
+- **Multi-Screenshot Upload, Drop & `Ctrl+V` Paste:** Select, drag-and-drop, or paste **1 to 6 screenshots** (up to 250 MB each, compressed client-side), manage thumbnail previews with `×` removal, and switch between uploaded images inside the phone preview on `/results`.
+- **8 Built-in Interactive Examples:** Explore real-world scam scripts in one click—including **Hi Mum New Number**, **Fake DHL Customs Link SMS**, **Remote Internship Equipment Fee**, **UPI Collect Request Trap**, **PayPal Business Upgrade Scam**, **Telegram Guaranteed Crypto Return**, **Fake Police / Digital Arrest Video Call**, and a **Genuine Bank Alert** safe baseline.
+- **5-Stage Kill-Chain Tracker & Next-Move Prediction:** Visualizes where the conversation sits across `Hook → Trust → Urgency → Isolation → Payment`, predicts what the scammer will likely text next, and generates a **3-Second Verification Check** question for impersonation threats.
+- **Region-Aware Emergency Recovery Tracker:** Persists step progress per scan in `sessionStorage` across **`Global`**, **`India` (`1930` / `cybercrime.gov.in`)**, **`US` (`ReportFraud.ftc.gov` / `1-877-382-4357`)**, and **`UK` (`159` / Action Fraud `0300 123 2040` / `actionfraud.police.uk`)**, with click-to-call links, a tailored **Freeze / Fraud Script**, and one-click **Copy Incident Summary** export.
 
 ---
 
-## Tech Stack
-
-- **Framework:** Next.js 15 (App Router), React 19, TypeScript
-- **Styling:** Tailwind CSS 3.4
-- **Primary Vision AI:** Google GenAI SDK (`@google/genai`)
-- **OCR & Fallback LLM:** `tesseract.js` + Groq Chat Completions API (`openai/gpt-oss-120b`)
-- **Validation:** Zod
-
----
-
-## Local Setup Instructions
+## 5. Local Setup & Environment Variables
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/<your-username>/scamlens.git
+git clone https://github.com/0251cys075/scamlens.git
 cd scamlens
 ```
 
@@ -116,20 +104,14 @@ GEMINI_API_KEY=your_gemini_api_key_here
 GROQ_API_KEY=your_groq_api_key_here
 ```
 
-> **Note:** At minimum, set `GEMINI_API_KEY` (and optionally `GROQ_API_KEY` for automatic OCR + Groq fallback when Gemini is busy or unavailable). Never commit `.env.local`.
+> **Note:** `GEMINI_API_KEY` powers primary Gemini Vision extraction; `GROQ_API_KEY` enables the automatic browser-OCR + Groq fallback. Never commit `.env.local`.
 
-### 4. Run the development server
+### 4. Run locally
 ```bash
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### 5. Build for production
-```bash
-npm run build
-npm run start
-```
 
 ---
 
