@@ -7,7 +7,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
     "nav.region_aria": "Region selector",
     "nav.lang_aria": "Language selector",
     "hero.chip.no_account": "No account needed",
-    "hero.chip.not_stored": "Not stored on our servers (analyzed via AI)",
+    "hero.chip.not_stored": "Screenshots & audio not stored; sent to AI providers for analysis",
     "hero.chip.free": "Free to use",
     "hero.title": "Got a message that feels off? Check it in seconds.",
     "hero.subtitle":

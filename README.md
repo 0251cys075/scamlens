@@ -8,7 +8,7 @@
 
 Privacy-first scam verification for suspicious chats, UPI/EMVCo payment QR codes, newly registered lookalike links, and live pressure calls across **Global**, **India**, **US**, and **UK** helplines in 6 languages — no account required.
 
-**Live demo:** https://scamlens-nu.vercel.app/ · **Walkthrough:** [Add demo video link here]
+**Live demo:** https://scamlens-nu.vercel.app/ · **Source Code:** https://github.com/0251cys075/scamlens · **Demo Video:** [Add demo video link here]
 
 <p>
   <img src="https://img.shields.io/badge/NEXT.JS_15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" />
@@ -25,7 +25,7 @@ Privacy-first scam verification for suspicious chats, UPI/EMVCo payment QR codes
   <img src="https://img.shields.io/badge/LICENSE-MIT-059669?style=for-the-badge" alt="License MIT" />
 </p>
 
-[Features](#features) · [Verification Pipeline](#verification-pipeline) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Architecture](#architecture) · [Responsible AI](#responsible-ai) · [Security](#security) · [Data sources](#data-sources) · [Tests](#tests) · [Troubleshooting](#troubleshooting) · [Known limits](#known-limits) · [Roadmap](#roadmap)
+[Features](#features) · [Verification Pipeline](#verification-pipeline) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Architecture](#architecture) · [Responsible AI](#responsible-ai-limitations--disclosures) · [Security](#security) · [Data sources](#data-sources) · [Tests](#tests) · [Troubleshooting](#troubleshooting) · [Known limits](#known-limits) · [Roadmap](#roadmap)
 
 <br />
 
@@ -36,7 +36,7 @@ Privacy-first scam verification for suspicious chats, UPI/EMVCo payment QR codes
 ---
 
 > [!IMPORTANT]
-> **Privacy & Emergency Notice:** Screenshots, audio clips, and decoded QR payloads are **never stored** on our servers, and extracted URLs are **never opened or fetched** by the backend. Images and extracted text are sent to configured AI providers (Ollama Cloud, Gemini, or Groq) solely for real-time analysis. If you have already transferred money or shared an OTP, immediately call **1930** (India), **159** (UK), or report at **ReportFraud.ftc.gov** (US).
+> **Privacy & Emergency Notice:** Screenshots and audio are **not stored** on our servers; images and text are sent to AI providers (**Ollama Cloud**, **Gemini**, or **Groq**) for analysis, and extracted URLs are **never opened or fetched** by the backend. If you have already transferred money or shared an OTP, immediately call **1930** (India), **159** (UK), or report at **ReportFraud.ftc.gov** (US).
 
 ---
 
@@ -198,15 +198,20 @@ flowchart LR
 
 ---
 
-## 🤝 Responsible AI
+## 🤝 Responsible AI, Limitations & Disclosures
+
+1. **Guidance, not legal or financial proof:** ScamLens provides automated risk guidance, not legal, law-enforcement, or financial advice. False positives and false negatives are possible—always verify independently via an official bank or government channel.
+2. **Third-party AI processing:** Screenshots, audio clips, and extracted text are processed transiently via **Ollama Cloud**, **Google Gemini**, and **Groq** solely to perform real-time analysis; ScamLens stores nothing on its own servers.
+3. **No deepfake or voice-clone detection:** Voice-note and call-recording analysis checks *what was said* (persuasion tactics via speech-to-text) and does not detect acoustic AI voice cloning.
+4. **Language scope:** UI labels, deterministic check explanations, and regional recovery steps support 6 languages (`en`, `hi`, `es`, `pt`, `fr`, `id`). However, the offline Kaggle keyword/phrase matcher (`lib/kaggleThreatIntel.json`) targets English scam patterns and is not applied to non-English phrase matching (other than URL/domain checks).
+5. **Data sources & attribution:** Offline threat intelligence in `lib/kaggleThreatIntel.json` is compiled from public **Kaggle SMS Spam & Phishing URL datasets**; domain registration age and registrar metadata come from public **RDAP registries** via `https://rdap.org/domain/<rootDomain>`.
+6. **Development tooling disclosure:** Built with **Next.js 15**, **React 19**, **TypeScript**, **Tailwind CSS**, **Stitch UI**, and **Antigravity**.
 
 | Principle | How ScamLens Implements It |
 | :--- | :--- |
 | **AI extracts, rules decide** | LLMs extract entities, tactics, and verbatim quotes; deterministic TypeScript rules (`lib/checks.ts`, `lib/scoring.ts`) assign the 0–100 risk score. |
-| **No exaggerated claims** | Voice-note analysis explicitly states: *"Analyzed what was said in the audio — ScamLens checks spoken tactics, not whether a voice is AI-cloned."* |
 | **False-positive control** | Includes a **"Genuine Bank Alert"** safe control baseline (`0 / 100 Safe`); QR-only images default to `"Not sure"` intent (`0` extra points) unless `"receive"` is selected. |
 | **Quote integrity** | Red-flag evidence quotes from the sender's message are preserved verbatim across UI languages rather than being machine-paraphrased. |
-| **Advisory boundary** | Every page footer clarifies that ScamLens provides guidance, not legal, law-enforcement, or financial advice. |
 
 ---
 
