@@ -65,12 +65,12 @@ Privacy-first scam verification for suspicious chats, UPI/EMVCo payment QR codes
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🌍 Multilingual UI &amp; regional recovery</h3>
+      <h3>🌍 Multilingual UI, AI translation &amp; Read-Aloud</h3>
       <ul>
-        <li>Translates fixed UI chrome, deterministic check explanations, score labels, kill-chain stages, and emergency steps across <strong>English</strong>, <strong>हिन्दी</strong>, <strong>Español</strong>, <strong>Português</strong>, <strong>Français</strong>, and <strong>Bahasa Indonesia</strong>.</li>
+        <li>Translates fixed UI chrome, deterministic check explanations, verdict summaries/reasons (<code>POST /api/translate</code>), and emergency steps across <strong>English</strong>, <strong>हिन्दी</strong>, <strong>Español</strong>, <strong>Português</strong>, <strong>Français</strong>, and <strong>Bahasa Indonesia</strong>.</li>
+        <li>Accessible <strong>Listen / Read-Aloud</strong> bar (<code>window.speechSynthesis</code>) with locale voice matching, <code>0.85x</code> slower toggle, and large-print fallback.</li>
         <li>Preserves original red-flag message quotes verbatim so evidence never shifts meaning.</li>
         <li>Keeps critical phone numbers (<code>1930</code>, <code>159</code>) and official portals (<code>cybercrime.gov.in</code>, <code>ReportFraud.ftc.gov</code>, <code>ic3.gov</code>) unchanged across every language.</li>
-        <li>Loads <code>Noto Sans Devanagari</code> fallback typography for clean Hindi rendering.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -189,11 +189,11 @@ flowchart LR
 ```
 
 ### Key directories
-- `app/api/analyze/route.ts` — Multi-provider AI fallback, Whisper transcription, QR fallback, and RDAP orchestration
+- `app/api/analyze/route.ts` & `app/api/translate/route.ts` — Multi-provider AI fallback, Whisper transcription, QR fallback, RDAP orchestration, and verdict localization
 - `lib/qr.ts` & `lib/paymentParsers.ts` — Browser QR decoder (`BarcodeDetector` + `jsQR`) and UPI/EMVCo/URL/Crypto parsers
 - `lib/domainForensics.ts` — Strict SSRF-safe hostname validator, punycode/brand detector, and RDAP client
 - `lib/checks.ts`, `lib/scoring.ts`, `lib/callCheck.ts` — Deterministic rule checks, 100-point budget cap, and 7-question live call scorer
-- `lib/i18n.ts`, `lib/translations.ts`, `lib/regions.ts` — 6-language dictionary and regional emergency recovery checklists
+- `lib/i18n.ts`, `lib/translations.ts`, `lib/regions.ts`, `lib/speech.ts` — 6-language dictionary, regional emergency recovery checklists, and `speechSynthesis` Read-Aloud helper
 - `components/` — `HomeView.tsx`, `ResultsView.tsx`, `QrCard.tsx`, `WarningCardModal.tsx`, `ResultProvider.tsx`
 
 ---
@@ -244,15 +244,15 @@ ScamLens includes unit test suites in `lib/` covering QR/payment parsing, EMVCo 
 # Type-check entire Next.js app
 npx tsc --noEmit
 
-# Compile and run all 15 Node unit tests
-npx tsc --noEmit false --outDir .tmp-test --module commonjs --moduleResolution node --target es2022 --resolveJsonModule --esModuleInterop --skipLibCheck lib/paymentParsers.test.ts lib/checks.test.ts lib/domainForensics.test.ts
-node --test .tmp-test/paymentParsers.test.js .tmp-test/checks.test.js .tmp-test/domainForensics.test.js
+# Compile and run all 17 Node unit tests
+npx tsc --noEmit false --outDir .tmp-test --module commonjs --moduleResolution node --target es2022 --resolveJsonModule --esModuleInterop --skipLibCheck lib/paymentParsers.test.ts lib/checks.test.ts lib/domainForensics.test.ts lib/speech.test.ts
+node --test .tmp-test/paymentParsers.test.js .tmp-test/checks.test.js .tmp-test/domainForensics.test.js .tmp-test/speech.test.js
 
 # Verify production build
 npm run build
 ```
 
-Verified test results: **15/15 passing** (`7` in `paymentParsers.test.ts`, `3` in `checks.test.ts`, `5` in `domainForensics.test.ts`).
+Verified test results: **17/17 passing** (`7` in `paymentParsers.test.ts`, `3` in `checks.test.ts`, `5` in `domainForensics.test.ts`, `2` in `speech.test.ts`).
 
 ---
 
@@ -269,7 +269,7 @@ Verified test results: **15/15 passing** (`7` in `paymentParsers.test.ts`, `3` i
 
 ## ⚠️ Known limits
 
-- **Fixed-String Multilingual Scope:** UI controls, check titles, deterministic check descriptions, kill-chain stages, and regional steps translate across all 6 languages; dynamic AI-generated verdict headlines, summaries, and tactic reasons currently remain in English.
+- **Browser Voice Pack Coverage:** On systems lacking a local TTS voice pack (such as `hi-IN` on minimal setups), Read-Aloud falls back cleanly to a large-print visual verdict summary rather than audio synthesis.
 - **No Voice Cloning Detection:** Voice-note analysis inspects *what was said* via speech-to-text tactics, not acoustic AI voice-clone forensics.
 - **RDAP Coverage:** Some country-code TLDs do not expose creation dates through `rdap.org`; those domains cleanly report `unavailable` (`0` points) rather than guessing.
 - **Ephemeral Client State:** Live scan results stay in browser `sessionStorage` and clear automatically when the tab closes.
@@ -278,7 +278,7 @@ Verified test results: **15/15 passing** (`7` in `paymentParsers.test.ts`, `3` i
 
 ## 🗺️ Roadmap
 
-- [ ] **Localized AI Explanations & Browser Read-Aloud:** Return verdict summaries and tactic reasons in the user's selected language (`hi`, `es`, `pt`, `fr`, `id`) with `window.speechSynthesis` read-aloud playback.
+- [x] **Localized AI Explanations & Browser Read-Aloud:** Verdict summaries and tactic reasons translated across `hi`, `es`, `pt`, `fr`, `id` via `/api/translate` with `window.speechSynthesis` read-aloud playback.
 - [ ] **Live Recording Directly in Browser:** Capture short microphone/call clips directly in Tab 3 using `MediaRecorder`.
 - [ ] **Automated Threat-Intel Refresh:** Scheduled offline rebuild script for `lib/kaggleThreatIntel.json` from newly reported smishing campaigns.
 - [ ] **Automated UI & API Test Script in `package.json`:** Expose `npm test` directly in `package.json`.
