@@ -169,6 +169,16 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
     "qr.intent.pay": "To pay for something",
     "qr.intent.receive": "To receive money, a refund or a prize",
     "qr.intent.unsure": "Not sure",
+
+    // Listen / Read Aloud
+    "listen.idle": "Listen in English",
+    "listen.stop": "Stop Listening",
+    "listen.speed_slow": "0.85x Slower",
+    "listen.speed_normal": "1.0x Normal",
+    "listen.status_system": "Playing using system voice",
+    "listen.status_unavailable":
+      "Voice pack unavailable on this browser — showing large-print summary",
+    "listen.translating": "Translating verdict...",
   },
 
   hi: {
@@ -304,6 +314,14 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
     "qr.intent.pay": "किसी चीज़ का भुगतान करने के लिए",
     "qr.intent.receive": "पैसे, रिफंड या इनाम पाने के लिए",
     "qr.intent.unsure": "पता नहीं",
+    "listen.idle": "हिन्दी में सुनें",
+    "listen.stop": "सुनना बंद करें",
+    "listen.speed_slow": "0.85x धीमा",
+    "listen.speed_normal": "1.0x सामान्य",
+    "listen.status_system": "सिस्टम आवाज़ से चल रहा है",
+    "listen.status_unavailable":
+      "इस ब्राउज़र में वॉइस पैक उपलब्ध नहीं है — बड़ा टेक्स्ट सारांश दिखाया जा रहा है",
+    "listen.translating": "सारांश अनुवाद हो रहा है...",
   },
 
   es: {
@@ -437,6 +455,14 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
     "qr.intent.pay": "Para pagar algo",
     "qr.intent.receive": "Para recibir dinero, un reembolso o un premio",
     "qr.intent.unsure": "No estoy seguro",
+    "listen.idle": "Escuchar en Español",
+    "listen.stop": "Detener audio",
+    "listen.speed_slow": "0.85x Más lento",
+    "listen.speed_normal": "1.0x Normal",
+    "listen.status_system": "Reproduciendo con la voz del sistema",
+    "listen.status_unavailable":
+      "Paquete de voz no disponible en este navegador — mostrando resumen en letra grande",
+    "listen.translating": "Traduciendo veredicto...",
   },
 
   pt: {
@@ -570,6 +596,14 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
     "qr.intent.pay": "Para pagar por algo",
     "qr.intent.receive": "Para receber dinheiro, reembolso ou prêmio",
     "qr.intent.unsure": "Não tenho certeza",
+    "listen.idle": "Ouvir em Português",
+    "listen.stop": "Parar leitura",
+    "listen.speed_slow": "0.85x Mais lento",
+    "listen.speed_normal": "1.0x Normal",
+    "listen.status_system": "Reproduzindo com a voz do sistema",
+    "listen.status_unavailable":
+      "Pacote de voz indisponível neste navegador — exibindo resumo ampliado",
+    "listen.translating": "Traduzindo veredito...",
   },
 
   fr: {
@@ -703,6 +737,14 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
     "qr.intent.pay": "Pour payer quelque chose",
     "qr.intent.receive": "Pour recevoir de l'argent, un remboursement ou un gain",
     "qr.intent.unsure": "Je ne sais pas",
+    "listen.idle": "Écouter en Français",
+    "listen.stop": "Arrêter l'écoute",
+    "listen.speed_slow": "0.85x Plus lent",
+    "listen.speed_normal": "1.0x Normal",
+    "listen.status_system": "Lecture avec la voix du système",
+    "listen.status_unavailable":
+      "Pack vocal indisponible sur ce navigateur — affichage du résumé en gros caractères",
+    "listen.translating": "Traduction en cours...",
   },
 
   id: {
@@ -836,5 +878,13 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
     "qr.intent.pay": "Untuk membayar sesuatu",
     "qr.intent.receive": "Untuk menerima uang, pengembalian dana, atau hadiah",
     "qr.intent.unsure": "Tidak yakin",
+    "listen.idle": "Dengarkan (Bahasa Indonesia)",
+    "listen.stop": "Hentikan suara",
+    "listen.speed_slow": "0.85x Lebih lambat",
+    "listen.speed_normal": "1.0x Normal",
+    "listen.status_system": "Diputar menggunakan suara sistem",
+    "listen.status_unavailable":
+      "Paket suara tidak tersedia di browser ini — menampilkan ringkasan huruf besar",
+    "listen.translating": "Menerjemahkan hasil...",
   },
 };

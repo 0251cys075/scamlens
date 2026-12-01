@@ -8,6 +8,12 @@ import WarningCardModal from "@/components/WarningCardModal";
 import { LANGS, SUPPORTED, t, type LangCode } from "@/lib/i18n";
 import { REGIONS } from "@/lib/regions";
 import { recomputeQrIntent } from "@/lib/scoring";
+import {
+  buildSpokenVerdictScript,
+  speakVerdict,
+  stopSpeaking,
+  type SpeechStatus,
+} from "@/lib/speech";
 import type {
   AnalysisResult,
   KillChainStage,
@@ -275,6 +281,20 @@ export default function ResultsView({
     null,
   );
   const [warningModalOpen, setWarningModalOpen] = useState(false);
+  const [translatedCache, setTranslatedCache] = useState<
+    Record<
+      string,
+      {
+        headline: string;
+        summary: string;
+        tacticReasons: string[];
+        nextStepPrediction: string;
+      }
+    >
+  >({});
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [speechStatus, setSpeechStatus] = useState<SpeechStatus>({ kind: "idle" });
+  const [isSlowSpeech, setIsSlowSpeech] = useState(false);
   const copyTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const actionCopyTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasHydratedChecklist = useRef(false);
@@ -442,6 +462,132 @@ export default function ResultsView({
     (result.isScamRelated
       ? `Detected ${result.tactics.length} ${result.tactics.length === 1 ? "warning sign" : "warning signs"} of ${scamKindPhrase}.`
       : "No known scam patterns were found in this message. Still verify the sender through a channel you already trust before acting on any request.");
+
+  const translationKey = `${resolvedScanId}:${lang}`;
+  const cachedTranslation = lang === "en" ? undefined : translatedCache[translationKey];
+  const displayHeadline = cachedTranslation?.headline || headline;
+  const displaySummary = cachedTranslation?.summary || summary;
+  const displayTacticReasons = result.tactics.map(
+    (tactic, idx) => cachedTranslation?.tacticReasons?.[idx] || tactic.reason,
+  );
+  const displayNextStepPrediction =
+    cachedTranslation?.nextStepPrediction || result.nextStepPrediction;
+
+  useEffect(() => {
+    stopSpeaking();
+    setSpeechStatus({ kind: "idle" });
+  }, [lang, resolvedScanId]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (lang === "en" || translatedCache[translationKey]) return;
+
+    let cancelled = false;
+    setIsTranslating(true);
+    fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetLang: lang,
+        headline,
+        summary,
+        tacticReasons: result.tactics.map((item) => item.reason),
+        nextStepPrediction: result.nextStepPrediction,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setTranslatedCache((prev) => ({
+          ...prev,
+          [translationKey]: {
+            headline: typeof data.headline === "string" ? data.headline : headline,
+            summary: typeof data.summary === "string" ? data.summary : summary,
+            tacticReasons: Array.isArray(data.tacticReasons)
+              ? data.tacticReasons
+              : result.tactics.map((item) => item.reason),
+            nextStepPrediction:
+              typeof data.nextStepPrediction === "string"
+                ? data.nextStepPrediction
+                : result.nextStepPrediction,
+          },
+        }));
+      })
+      .catch(() => {
+        // Fail soft: keep English text
+      })
+      .finally(() => {
+        if (!cancelled) setIsTranslating(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    lang,
+    translationKey,
+    translatedCache,
+    headline,
+    summary,
+    result.tactics,
+    result.nextStepPrediction,
+  ]);
+
+  function handleToggleListen() {
+    if (speechStatus.kind === "playing") {
+      stopSpeaking();
+      setSpeechStatus({ kind: "idle" });
+      return;
+    }
+
+    const spokenScript = buildSpokenVerdictScript({
+      result,
+      headline: displayHeadline,
+      summary: displaySummary,
+      tacticReasons: displayTacticReasons,
+      steps: regionSteps,
+      lang,
+      region,
+    });
+
+    speakVerdict({
+      text: spokenScript,
+      lang,
+      region,
+      rate: isSlowSpeech ? 0.85 : 0.92,
+      onStart: (status) => setSpeechStatus(status),
+      onEnd: () => setSpeechStatus({ kind: "idle" }),
+    });
+  }
+
+  function handleToggleSpeed() {
+    const nextSlow = !isSlowSpeech;
+    setIsSlowSpeech(nextSlow);
+    if (speechStatus.kind === "playing") {
+      const spokenScript = buildSpokenVerdictScript({
+        result,
+        headline: displayHeadline,
+        summary: displaySummary,
+        tacticReasons: displayTacticReasons,
+        steps: regionSteps,
+        lang,
+        region,
+      });
+      speakVerdict({
+        text: spokenScript,
+        lang,
+        region,
+        rate: nextSlow ? 0.85 : 1.0,
+        onStart: (status) => setSpeechStatus(status),
+        onEnd: () => setSpeechStatus({ kind: "idle" }),
+      });
+    }
+  }
   const resolvedPreviewUrls =
     previewUrls && previewUrls.length > 0
       ? previewUrls
@@ -668,16 +814,44 @@ export default function ResultsView({
                 {scamTypeLabel}
               </div>
 <h1 className="text-[36px] leading-[44px] font-bold text-white tracking-tight max-lg:order-3 max-lg:mt-6 max-lg:text-center max-lg:text-headline-lg-mobile max-lg:leading-[32px]">
-                {headline}
+                {displayHeadline}
               </h1>
 <p className="text-body-lg font-body-lg text-slate-200 max-w-xl max-lg:order-4 max-lg:mt-2 max-lg:mx-auto max-lg:max-w-[320px] max-lg:text-center max-lg:text-body-md max-lg:text-white/80">
-                {summary}
+                {displaySummary}
               </p>
+{isTranslating ? (
+  <span className="text-xs text-primary-fixed font-medium max-lg:order-4">
+    {t("listen.translating", lang)}
+  </span>
+) : null}
 <div className="flex flex-wrap items-center gap-3 pt-2 max-lg:order-5 max-lg:mt-6 max-lg:mx-auto max-lg:w-full max-lg:max-w-[340px] max-lg:flex-col max-lg:items-stretch max-lg:gap-2.5 max-lg:pt-0">
 <a className="h-12 px-6 rounded-xl bg-white text-[#0F172A] font-label-md text-label-md flex items-center gap-2 hover:bg-slate-100 transition-all shadow-md active:scale-[0.99] max-lg:w-full max-lg:justify-center" href="#action-plan">
 <span>{t("results.see_action", lang)}</span>
 <span className="material-symbols-outlined text-[18px]">arrow_downward</span>
 </a>
+<button
+  type="button"
+  onClick={handleToggleListen}
+  aria-pressed={speechStatus.kind === "playing"}
+  className="h-12 px-5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-label-md text-label-md flex items-center gap-2 backdrop-blur-md transition-all focus:outline-none focus:ring-2 focus:ring-white max-lg:w-full max-lg:justify-center"
+>
+  {speechStatus.kind === "playing" ? (
+    <>
+      <span className="w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse" aria-hidden="true" />
+      <span>⏹️ {t("listen.stop", lang)}</span>
+    </>
+  ) : (
+    <span>🔊 {t("listen.idle", lang)}</span>
+  )}
+</button>
+<button
+  type="button"
+  onClick={handleToggleSpeed}
+  aria-pressed={isSlowSpeech}
+  className="h-12 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white/90 font-label-sm text-label-sm flex items-center gap-1.5 backdrop-blur-md transition-all focus:outline-none focus:ring-2 focus:ring-white max-lg:w-full max-lg:justify-center"
+>
+  <span>{isSlowSpeech ? t("listen.speed_normal", lang) : t("listen.speed_slow", lang)}</span>
+</button>
 {showVerificationCard ? (
 <a className="h-12 px-6 rounded-xl bg-white/10 hover:bg-white/15 text-white font-label-md text-label-md flex items-center gap-2 backdrop-blur-md transition-all max-lg:w-full max-lg:justify-center" href="#three-second-check">
 <span className="material-symbols-outlined text-[18px]">shield_person</span>
@@ -692,6 +866,26 @@ export default function ResultsView({
   <span className="material-symbols-outlined text-[18px]">family_restroom</span>
   <span>Warn my family</span>
 </button>
+</div>
+<div aria-live="polite" className="w-full max-lg:order-5">
+  {speechStatus.kind === "playing" && speechStatus.usingSystemFallback ? (
+    <p className="text-xs text-primary-fixed mt-1">
+      {t("listen.status_system", lang)}
+    </p>
+  ) : null}
+  {speechStatus.kind === "unavailable" ? (
+    <div className="mt-2 rounded-xl bg-white/10 border border-white/20 p-4 text-left space-y-1.5">
+      <p className="text-xs font-semibold text-amber-200">
+        {t("listen.status_unavailable", lang)}
+      </p>
+      <p className="text-lg leading-snug font-bold text-white">
+        {displayHeadline}
+      </p>
+      <p className="text-sm leading-relaxed text-slate-100">
+        {displaySummary}
+      </p>
+    </div>
+  ) : null}
 </div>
 </div>
 </div>
@@ -825,7 +1019,7 @@ export default function ResultsView({
 <span className="font-bold">{tactic.type}:</span> &quot;{tactic.quote}&quot;
                     </p>
 <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                      {tactic.reason}
+                      {displayTacticReasons[index]}
                     </p>
 </div>
 </div>
@@ -906,7 +1100,7 @@ export default function ResultsView({
                 </div>
 ) : null}
 <p className="font-body-sm text-body-sm text-on-surface-variant">
-                  {result.nextStepPrediction}
+                  {displayNextStepPrediction}
                 </p>
 </div>
 </section>
@@ -1303,7 +1497,7 @@ export default function ResultsView({
         isOpen={warningModalOpen}
         onClose={() => setWarningModalOpen(false)}
         result={result}
-        headline={headline}
+        headline={displayHeadline}
       />
     </div>
   );
